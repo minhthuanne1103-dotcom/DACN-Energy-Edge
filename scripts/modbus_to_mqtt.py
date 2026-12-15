@@ -1,47 +1,36 @@
-﻿import time, json, ssl, logging
-from datetime import datetime, timezone
-from pymodbus.client import ModbusTcpClient
-import paho.mqtt.client as mqtt
+"""
+Wrapper chay Edge Gateway tren may Host Windows (dung cho Phuong an 2 khi cam cong COM3/RS-485
+truc tiep vao Windows de doc PZEM-004T / SDM630, trong khi Phuong an 1 da chay trong Docker Edge).
+"""
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - [EDGE GATEWAY] - %(message)s")
+import os
+import sys
 
-mqtt_client = mqtt.Client(client_id="Edge_Modbus_Publisher")
-mqtt_client.tls_set(ca_certs="./certs/ca.crt", cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLSv1_2)
-mqtt_client.tls_insecure_set(True)
 
-def connect_mqtt():
-    while True:
-        try:
-            mqtt_client.connect("localhost", 8883, keepalive=60)
-            mqtt_client.loop_start()
-            logging.info("Da ket noi MQTT Broker qua TLS (Port 8883)!")
-            break
-        except Exception as e:
-            logging.error(f"Loi MQTT: {e}. Thu lai sau 3s...")
-            time.sleep(3)
+def load_env(path=".env"):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
 
-def main():
-    connect_mqtt()
-    modbus_client = ModbusTcpClient("127.0.0.1", port=5020)
-    while True:
-        try:
-            if not modbus_client.connected: modbus_client.connect()
-            res = modbus_client.read_holding_registers(address=0, count=5, slave=1)
-            if not res.isError():
-                r = res.registers
-                payload = {
-                    "device_id": "DEV_001", "zone": "Xuong_CNC_01",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "voltage": round(r[0] / 10.0, 1), "current": round(r[1] / 100.0, 2),
-                    "power_w": float(r[2]), "power_factor": round(r[3] / 100.0, 2),
-                    "simulated_anomaly": int(r[4])
-                }
-                mqtt_client.publish("factory/zone1/DEV_001/telemetry", json.dumps(payload), qos=1)
-                logging.info(f"Published TLS -> {payload}")
-        except Exception as e:
-            logging.error(f"Mat ket noi Modbus: {e}")
-            modbus_client.close()
-        time.sleep(1)
 
 if __name__ == "__main__":
-    main()
+    load_env()
+    os.environ["MQTT_BROKER"] = os.getenv("MQTT_BROKER_LOCALHOST", "localhost")
+    os.environ["CA_CERT"] = "./certs/ca.crt"
+    os.environ["BUFFER_DB_PATH"] = "./edge-gateway/data/host_edge_buffer.db"
+    os.environ["MQTT_USER"] = os.getenv("MQTT_USER_GATEWAY", "edge_gateway")
+    os.environ["MQTT_PASS"] = os.getenv("MQTT_PASS_GATEWAY", "GwEdge@2026!")
+    os.environ["MODBUS_TCP_HOST"] = "127.0.0.1"
+    os.environ["MODBUS_RTU_TCP_HOST"] = "127.0.0.1"
+    # Khi chay tren Host cho Phuong an 2 (COM port), tat SIM neu Docker Gateway da poll SIM
+    if os.getenv("REAL_METER_ENABLED", "false").lower() == "true":
+        os.environ["SIM_ENABLED"] = "false"
+
+    sys.path.insert(0, os.path.abspath("./edge-gateway"))
+    import gateway
+    gateway.main()

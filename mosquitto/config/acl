@@ -1,0 +1,30 @@
+# ==============================================================================
+# Mosquitto Role-Based Access Control (IEC 62443 Least Privilege)
+# ==============================================================================
+
+# 1. Edge Gateway: chi duoc gui Telemetry va trang thai Gateway (KHONG duoc cat Relay)
+user edge_gateway
+topic write factory/+/+/telemetry
+topic write factory/gateway/status
+topic read factory/+/+/relay/state
+
+# 2. AI & Safety Engine: doc Telemetry/Relay State, gui lenh Relay & Canh bao Nang luong
+user ai_engine
+topic read factory/+/+/telemetry
+topic read factory/+/+/relay/state
+topic read factory/+/+/relay/cmd
+topic write factory/+/+/relay/cmd
+topic write factory/+/+/energy/advisory
+topic write factory/engine/status
+
+# 3. IoT Relay Actuator (Phuong an 1 Simulator & Phuong an 2 ESP32):
+#    chi doc lenh dieu khien va phan hoi trang thai / telemetry (neu ESP32 gan PZEM)
+user iot_relay
+topic read factory/+/+/relay/cmd
+topic write factory/+/+/relay/state
+topic write factory/+/+/telemetry
+
+# 4. Operator Console (Ky su van hanh): doc giam sat & gui lenh MANUAL_RESET (IEC 60204-1)
+user operator_cli
+topic read factory/#
+topic write factory/+/+/relay/cmd

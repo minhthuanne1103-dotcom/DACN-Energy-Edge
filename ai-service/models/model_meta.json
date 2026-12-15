@@ -1,0 +1,21 @@
+{
+  "algorithm": "IsolationForest (Liu, Ting & Zhou, IEEE ICDM 2008)",
+  "sklearn_version": "1.9.1",
+  "features": [
+    "v_pu",
+    "vuf_pct",
+    "i_load_ratio",
+    "i_max_ratio",
+    "pf",
+    "thd_v_pct",
+    "p_load_ratio",
+    "i_rolling_std",
+    "pf_rolling_mean",
+    "delta_i_ratio"
+  ],
+  "train_samples_normal": 3600,
+  "test_samples_unseen": 2400,
+  "roc_auc_test": 0.9983,
+  "bearing_wear_recall": 1.0,
+  "inference_latency_ms": 0.015
+}

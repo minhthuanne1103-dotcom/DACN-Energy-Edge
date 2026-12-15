@@ -1,4 +1,11 @@
-﻿venv/
+venv/
 __pycache__/
-mosquitto/data/
-mosquitto/log/
+*.pyc
+.env
+certs/*.key
+certs/*.crt
+mosquitto/config/passwd
+mosquitto/data/*
+mosquitto/log/*
+edge-gateway/data/*
+*.db

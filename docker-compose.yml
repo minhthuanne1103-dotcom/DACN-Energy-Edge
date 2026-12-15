@@ -1,4 +1,4 @@
-﻿services:
+services:
   mosquitto:
     image: eclipse-mosquitto:2.0
     container_name: edge_mosquitto
@@ -9,6 +9,9 @@
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
       - ./certs:/mosquitto/certs:ro
+    networks:
+      - edge_ot_net
+    mem_limit: 128m
     restart: always
 
   influxdb:
@@ -18,13 +21,21 @@
       - "8086:8086"
     environment:
       - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=admin
-      - DOCKER_INFLUXDB_INIT_PASSWORD=adminpassword123
-      - DOCKER_INFLUXDB_INIT_ORG=industrial_org
-      - DOCKER_INFLUXDB_INIT_BUCKET=energy_bucket
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-edge-token
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUX_USER:-admin}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASS:-adminpassword123}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG:-industrial_org}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET:-energy_bucket}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN:-my-super-secret-edge-token-2026}
     volumes:
       - influxdb_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edge_ot_net
+    mem_limit: 512m
     restart: always
 
   postgres:
@@ -33,34 +44,90 @@
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_USER=edge_admin
-      - POSTGRES_PASSWORD=edge_password123
-      - POSTGRES_DB=energy_management
+      - POSTGRES_USER=${PG_USER:-edge_admin}
+      - POSTGRES_PASSWORD=${PG_PASS:-edge_password123}
+      - POSTGRES_DB=${PG_DB:-energy_management}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-edge_admin} -d ${PG_DB:-energy_management}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edge_ot_net
+    mem_limit: 256m
+    restart: always
+
+  edge_gateway:
+    build: ./edge-gateway
+    container_name: edge_modbus_gateway
+    depends_on:
+      - mosquitto
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=${MQTT_PORT:-8883}
+      - MQTT_USER=${MQTT_USER_GATEWAY:-edge_gateway}
+      - MQTT_PASS=${MQTT_PASS_GATEWAY:-GwEdge@2026!}
+      - CA_CERT=/app/certs/ca.crt
+      - MODBUS_TCP_HOST=${MODBUS_TCP_HOST:-host.docker.internal}
+      - MODBUS_TCP_PORT=${MODBUS_TCP_PORT:-5020}
+      - MODBUS_RTU_TCP_HOST=${MODBUS_RTU_TCP_HOST:-host.docker.internal}
+      - MODBUS_RTU_TCP_PORT=${MODBUS_RTU_TCP_PORT:-5021}
+      - MODBUS_POLL_INTERVAL_SEC=${MODBUS_POLL_INTERVAL_SEC:-1.0}
+      - SIM_ENABLED=true
+      - REAL_METER_ENABLED=false
+      - BUFFER_DB_PATH=/app/data/edge_buffer.db
+    volumes:
+      - ./certs:/app/certs:ro
+      - gateway_buffer:/app/data
+    networks:
+      - edge_ot_net
+    mem_limit: 192m
     restart: always
 
   ai_engine:
     build: ./ai-service
     container_name: edge_ai_engine
     depends_on:
-      - mosquitto
-      - influxdb
-      - postgres
+      mosquitto:
+        condition: service_started
+      influxdb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       - MQTT_BROKER=mosquitto
-      - MQTT_PORT=8883
+      - MQTT_PORT=${MQTT_PORT:-8883}
+      - MQTT_USER=${MQTT_USER_AI:-ai_engine}
+      - MQTT_PASS=${MQTT_PASS_AI:-AiEdge@2026!}
+      - CA_CERT=/app/certs/ca.crt
       - INFLUX_URL=http://influxdb:8086
-      - INFLUX_TOKEN=my-super-secret-edge-token
-      - INFLUX_ORG=industrial_org
-      - INFLUX_BUCKET=energy_bucket
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-my-super-secret-edge-token-2026}
+      - INFLUX_ORG=${INFLUX_ORG:-industrial_org}
+      - INFLUX_BUCKET=${INFLUX_BUCKET:-energy_bucket}
       - PG_HOST=postgres
-      - PG_DB=energy_management
-      - PG_USER=edge_admin
-      - PG_PASS=edge_password123
+      - PG_DB=${PG_DB:-energy_management}
+      - PG_USER=${PG_USER:-edge_admin}
+      - PG_PASS=${PG_PASS:-edge_password123}
+      - PLANT_DEMAND_LIMIT_KW=${PLANT_DEMAND_LIMIT_KW:-19.5}
+      - DEMAND_WINDOW_SEC=${DEMAND_WINDOW_SEC:-60}
+      - EVN_RATE_PEAK_VND=${EVN_RATE_PEAK_VND:-3151}
+      - EVN_RATE_NORMAL_VND=${EVN_RATE_NORMAL_VND:-1738}
+      - EVN_RATE_OFFPEAK_VND=${EVN_RATE_OFFPEAK_VND:-1133}
+      - PF_MIN_LIMIT=${PF_MIN_LIMIT:-0.90}
+      - PF_TARGET=${PF_TARGET:-0.95}
+      - LEAKAGE_TRIP_MA_INDUSTRIAL=${LEAKAGE_TRIP_MA_INDUSTRIAL:-300.0}
+      - LEAKAGE_TRIP_MA_PERSONNEL=${LEAKAGE_TRIP_MA_PERSONNEL:-30.0}
     volumes:
       - ./certs:/app/certs:ro
+      - ./dataset:/app/dataset:ro
+    networks:
+      - edge_ot_net
+    mem_limit: 512m
     restart: always
 
   grafana:
@@ -69,16 +136,26 @@
     ports:
       - "3000:3000"
     depends_on:
-      - influxdb
-      - postgres
+      influxdb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-admin}
     volumes:
       - grafana_data:/var/lib/grafana
+    networks:
+      - edge_ot_net
+    mem_limit: 384m
     restart: always
+
+networks:
+  edge_ot_net:
+    driver: bridge
 
 volumes:
   influxdb_data:
   postgres_data:
   grafana_data:
+  gateway_buffer:
