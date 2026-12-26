@@ -58,3 +58,9 @@ powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
 ```
 
 Script bật Docker Desktop nếu tắt, bật 6 container, bật Modbus simulator và IoT relay chạy ngầm, cài Grafana, rồi cứ 10 giây kiểm tra và tự sửa: container chết, simulator/relay chết, lỗi token InfluxDB, dữ liệu ngừng chạy. Chỉ kiểm tra một lần: thêm `-Once`. Bảng tiêm lỗi chạy riêng: `python scripts\fault_injector.py`.
+
+## Cách trình bày khi demo cho thầy cô
+
+1. Cửa sổ trái (terminal): `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1` — vừa giám sát vừa **hiện sự cố trực tiếp** (đỏ = ngắt relay, vàng = AI cảnh báo, tím = cắt tải, xanh = reset).
+2. Cửa sổ phải (terminal): `powershell -ExecutionPolicy Bypass -File scripts\tiem.ps1 <1..10>` — tiêm lỗi (10 = reset).
+3. Trình duyệt: http://localhost:3000/d/industrial-energy-ai — hàng ô trạng thái và 2 bảng nhật ký ở màn hình đầu đổi màu ngay.

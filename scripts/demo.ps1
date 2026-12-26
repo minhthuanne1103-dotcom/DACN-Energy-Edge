@@ -142,15 +142,84 @@ if (-not $Once) {
     Start-Sleep -Seconds 10
 }
 
+# ---------- LUONG SU KIEN TRUC TIEP (hien ngay khi tiem loi o cua so khac) ----------
+function Invoke-Psql($sql) {
+    return @(docker exec edge_postgres psql -U edge_admin -d energy_management -At -F "|" -c $sql 2>$null)
+}
+function Get-MaxId($table, $col) {
+    $r = Invoke-Psql "SELECT COALESCE(MAX($col),0) FROM $table;" | Select-Object -First 1
+    $n = 0; [void][int]::TryParse("$r", [ref]$n); return $n
+}
+function Show-Alert($line) {
+    $f = $line -split "\|", 7          # gio | thiet bi | muc do | lop | hanh dong | chi tiet
+    if ($f.Count -lt 6) { return }
+    $t, $dev, $sev, $layer, $act = $f[0], $f[1], $f[2], $f[3], $f[4]
+    $detail = if ($f.Count -ge 6) { $f[5] } else { "" }
+    $color = "Cyan"; $tag = "THONG TIN "
+    if ($sev -eq "CRITICAL") { $color = "Red"; $tag = "NGUY HIEM " }
+    elseif ($act -eq "AUTO_LOAD_SHEDDING") { $color = "Magenta"; $tag = "CAT TAI   " }
+    elseif ($sev -eq "WARNING") { $color = "Yellow"; $tag = "CANH BAO  " }
+    Write-Host ("{0} [{1}] {2} {3,-8} {4,-19} {5}" -f $t, $tag, $dev, "", $act, $layer) -ForegroundColor $color
+    if ($detail) { Write-Host ("            -> " + $detail) -ForegroundColor DarkGray }
+}
+function Show-RelayEvent($line) {
+    $f = $line -split "\|", 6          # gio | thiet bi | lenh | nguon | ly do
+    if ($f.Count -lt 4) { return }
+    $t, $dev, $cmd, $src = $f[0], $f[1], $f[2], $f[3]
+    $reason = if ($f.Count -ge 5) { $f[4] } else { "" }
+    switch ($cmd) {
+        "TRIP_OFF"     { Write-Host ("{0} [RELAY     ] {1} >>> DA NGAT DIEN VA KHOA (LATCH) <<<  nguon: {2}" -f $t, $dev, $src) -ForegroundColor White -BackgroundColor Red }
+        "SHED_LOAD"    { Write-Host ("{0} [RELAY     ] {1} CAT TAI PHU TRO (ISO 50001)  nguon: {2}" -f $t, $dev, $src) -ForegroundColor Black -BackgroundColor Magenta }
+        "MANUAL_RESET" { Write-Host ("{0} [RELAY     ] {1} MANUAL RESET -> dong dien lai  nguon: {2}" -f $t, $dev, $src) -ForegroundColor Black -BackgroundColor Green }
+        default        { Write-Host ("{0} [RELAY     ] {1} {2}  nguon: {3}" -f $t, $dev, $cmd, $src) -ForegroundColor Green }
+    }
+    if ($reason) { Write-Host ("            -> " + $reason) -ForegroundColor DarkGray }
+}
+function Show-NewEvents {
+    $a = Invoke-Psql ("SELECT log_id, to_char(detected_at + interval '7 hours','HH24:MI:SS'), device_id, severity, detection_layer, action_taken, left(COALESCE(detail,''),120) " +
+                      "FROM anomaly_logs WHERE log_id > $($script:lastAlert) ORDER BY log_id;")
+    foreach ($row in $a) {
+        $p = $row -split "\|", 2
+        $script:lastAlert = [int]$p[0]
+        Show-Alert $p[1]
+    }
+    $r = Invoke-Psql ("SELECT event_id, to_char(event_at + interval '7 hours','HH24:MI:SS'), device_id, command, source, left(COALESCE(reason,''),110) " +
+                      "FROM relay_events WHERE event_id > $($script:lastRelay) ORDER BY event_id;")
+    foreach ($row in $r) {
+        $p = $row -split "\|", 2
+        $script:lastRelay = [int]$p[0]
+        Show-RelayEvent $p[1]
+    }
+}
+
+$script:lastAlert = Get-MaxId "anomaly_logs" "log_id"
+$script:lastRelay = Get-MaxId "relay_events" "event_id"
+if (-not $Once) {
+    Write-Host ""
+    Write-Host "=== LUONG SU KIEN TRUC TIEP: tiem loi o cua so khac, su co se hien o day ngay lap tuc ===" -ForegroundColor Cyan
+    Write-Host "    DO = ngat/khoa relay | VANG = AI canh bao | TIM = cat tai | XANH = reset | Dashboard: http://localhost:3000/d/industrial-energy-ai" -ForegroundColor DarkGray
+    Write-Host ""
+}
+
+$lastCheck = Get-Date "2000-01-01"
+$lastBeat = Get-Date
+$wasBad = $false
 do {
-    $p = @(Invoke-Check (-not $Once))
-    if ($p.Count -eq 0) {
-        Say "OK" "Docker, 6 container, simulator, relay, token InfluxDB, du lieu moi: TAT CA BINH THUONG" Green
-    } else {
-        Say "VAN DE" ($p -join " | ") Red
+    if (((Get-Date) - $lastCheck).TotalSeconds -ge $Interval -or $Once) {
+        $lastCheck = Get-Date
+        $p = @(Invoke-Check (-not $Once))
+        if ($p.Count -eq 0) {
+            if ($Once -or $wasBad) { Say "OK" "Docker, 6 container, simulator, relay, token InfluxDB, du lieu moi: TAT CA BINH THUONG" Green }
+            elseif (((Get-Date) - $lastBeat).TotalSeconds -ge 60) { Say "OK" "he thong binh thuong (kiem tra moi $Interval giay)" DarkGreen; $lastBeat = Get-Date }
+            $wasBad = $false
+        } else {
+            Say "VAN DE" ($p -join " | ") Red
+            $wasBad = $true
+        }
     }
     if ($Once) { break }
-    Start-Sleep -Seconds $Interval
+    Show-NewEvents
+    Start-Sleep -Seconds 1
 } while ($true)
 
 if ($Once) {

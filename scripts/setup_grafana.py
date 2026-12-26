@@ -563,17 +563,18 @@ def build_dashboard_payload() -> dict:
             "id": 7,
             "title": "7. Nhat ky Bao ve IEC, Canh bao som AI & Khuyen nghi Toi uu Nang luong (PostgreSQL)",
             "type": "table",
-            "gridPos": {"h": 9, "w": 24, "x": 0, "y": 27},
+            # Dua len ngay duoi hang o trang thai de thay su co ma khong can cuon trang
+            "gridPos": {"h": 9, "w": 14, "x": 0, "y": 4},
             "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
             "targets": [{
                 "refId": "A",
                 "rawSql": (
-                    'SELECT detected_at AS "Thoi gian", device_id AS "Thiet bi", '
-                    'detection_layer AS "Lop phat hien", standard_ref AS "Tieu chuan", '
-                    'severity AS "Muc do", ROUND(voltage::numeric,1) AS "V(V)", '
-                    'ROUND(current::numeric,1) AS "I(A)", ROUND(power_factor::numeric,2) AS "PF", '
-                    'ROUND(vuf_pct::numeric,1) AS "VUF%", ROUND(thermal_pct::numeric,0) AS "Nhiet%", '
-                    'ROUND(leakage_ma::numeric,0) AS "Ro(mA)", action_taken AS "Hanh dong", detail AS "Chi tiet" '
+                    'SELECT detected_at AS "Thoi gian", device_id AS "Thiet bi", severity AS "Muc do", '
+                    'action_taken AS "Hanh dong", detection_layer AS "Lop phat hien", '
+                    'ROUND(voltage::numeric,1) AS "V(V)", ROUND(current::numeric,1) AS "I(A)", '
+                    'ROUND(power_factor::numeric,2) AS "PF", ROUND(vuf_pct::numeric,1) AS "VUF%", '
+                    'ROUND(thermal_pct::numeric,0) AS "Nhiet%", ROUND(leakage_ma::numeric,0) AS "Ro(mA)", '
+                    'standard_ref AS "Tieu chuan", detail AS "Chi tiet" '
                     'FROM anomaly_logs ORDER BY detected_at DESC LIMIT 25;'
                 ),
                 "format": "table",
@@ -607,14 +608,14 @@ def build_dashboard_payload() -> dict:
             "id": 8,
             "title": "8. Lich su Dong/Ngat IoT Relay, Cat tai ISO 50001 & Manual Reset IEC 60204-1 (PostgreSQL)",
             "type": "table",
-            "gridPos": {"h": 7, "w": 24, "x": 0, "y": 36},
+            "gridPos": {"h": 9, "w": 10, "x": 14, "y": 4},
             "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
             "targets": [{
                 "refId": "A",
                 "rawSql": (
                     'SELECT event_at AS "Thoi gian", device_id AS "Thiet bi", '
-                    'command AS "Lenh Relay", source AS "Nguon lenh", '
-                    'standard_ref AS "Tieu chuan", latched_state AS "Khoa LATCH", reason AS "Ly do" '
+                    'command AS "Lenh Relay", latched_state AS "Khoa LATCH", source AS "Nguon lenh", '
+                    'reason AS "Ly do", standard_ref AS "Tieu chuan" '
                     'FROM relay_events ORDER BY event_at DESC LIMIT 20;'
                 ),
                 "format": "table",
@@ -688,6 +689,11 @@ def build_dashboard_payload() -> dict:
             "fieldConfig": {"defaults": {"noValue": "Chua co du lieu - chay scripts/benchmark_ai.py"}, "overrides": []},
         },
     ]
+
+    # Hai bang nhat ky (id 7, 8) nam ngay duoi hang o trang thai -> day 6 bieu do (id 1..6) xuong 9 dong
+    for p in panels:
+        if p["id"] in (1, 2, 3, 4, 5, 6):
+            p["gridPos"]["y"] += 9
 
     return {
         "dashboard": {
