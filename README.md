@@ -50,3 +50,11 @@ docker compose up -d --build ai_engine
 ## AI huấn luyện bằng dữ liệu đo thật
 
 Dashboard: http://localhost:3000/d/real-data-ai. Huấn luyện: `scripts/train_ai_real.py`. Nạp lên Grafana: `powershell -File scripts\nap_du_lieu_that.ps1`. Chi tiết: mục 11 của docs/AI_LOCAL.md.
+
+## Chạy demo ổn định (không bị "No data")
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1
+```
+
+Script bật Docker Desktop nếu tắt, bật 6 container, bật Modbus simulator và IoT relay chạy ngầm, cài Grafana, rồi cứ 10 giây kiểm tra và tự sửa: container chết, simulator/relay chết, lỗi token InfluxDB, dữ liệu ngừng chạy. Chỉ kiểm tra một lần: thêm `-Once`. Bảng tiêm lỗi chạy riêng: `python scripts\fault_injector.py`.
