@@ -25,7 +25,7 @@ services:
       - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASS:-adminpassword123}
       - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG:-industrial_org}
       - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET:-energy_bucket}
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN:-my-super-secret-edge-token-2026}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${EDGE_INFLUX_TOKEN:-my-super-secret-edge-token-2026}
     volumes:
       - influxdb_data:/var/lib/influxdb2
     healthcheck:
@@ -106,7 +106,7 @@ services:
       - MQTT_PASS=${MQTT_PASS_AI:-AiEdge@2026!}
       - CA_CERT=/app/certs/ca.crt
       - INFLUX_URL=http://influxdb:8086
-      - INFLUX_TOKEN=${INFLUX_TOKEN:-my-super-secret-edge-token-2026}
+      - INFLUX_TOKEN=${EDGE_INFLUX_TOKEN:-my-super-secret-edge-token-2026}
       - INFLUX_ORG=${INFLUX_ORG:-industrial_org}
       - INFLUX_BUCKET=${INFLUX_BUCKET:-energy_bucket}
       - PG_HOST=postgres

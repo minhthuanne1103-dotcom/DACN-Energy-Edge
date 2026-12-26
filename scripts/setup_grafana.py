@@ -34,7 +34,8 @@ HEADERS = {"Content-Type": "application/json", "Authorization": f"Basic {AUTH}"}
 
 INFLUX_ORG = os.getenv("INFLUX_ORG", "industrial_org")
 INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "energy_bucket")
-INFLUX_TOKEN = os.getenv("INFLUX_TOKEN", "my-super-secret-edge-token-2026")
+# EDGE_INFLUX_TOKEN (tu .env) uu tien hon INFLUX_TOKEN de bien moi truong cu trong terminal khong ghi de
+INFLUX_TOKEN = os.getenv("EDGE_INFLUX_TOKEN") or os.getenv("INFLUX_TOKEN", "my-super-secret-edge-token-2026")
 PG_DB = os.getenv("PG_DB", "energy_management")
 PG_USER = os.getenv("PG_USER", "edge_admin")
 PG_PASS = os.getenv("PG_PASS", "edge_password123")
