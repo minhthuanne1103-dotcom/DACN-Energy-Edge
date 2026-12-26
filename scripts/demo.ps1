@@ -7,7 +7,7 @@
 # Script lam: (1) bat Docker Desktop neu tat, (2) bat 6 container, (3) bat Modbus simulator + IoT relay chay ngam,
 # (4) cai Grafana, (5) cu 10 giay kiem tra va TU SUA: Docker tat, container chet, simulator/relay chet,
 # loi token InfluxDB (unauthorized), du lieu ngung chay.
-param([switch]$Once, [int]$Interval = 10)
+param([switch]$Once, [switch]$Real, [int]$Interval = 10)
 
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
@@ -56,7 +56,9 @@ function Test-Script($name) {
 
 function Start-HostScript($name, $log) {
     Say "SCRIPT" "Bat $name (chay ngam, log: logs\$log)" Yellow
-    Start-Process -FilePath $py -ArgumentList "scripts\$name" -WorkingDirectory $root -WindowStyle Hidden `
+    $a = "scripts\$name"
+    if ($Real -and $name -eq "modbus_sim_server.py") { $a += " --real"; Say "DU LIEU" "Phat lai DU LIEU THAT (UCI Household Power)" Cyan }
+    Start-Process -FilePath $py -ArgumentList $a -WorkingDirectory $root -WindowStyle Hidden `
         -RedirectStandardOutput "logs\$log.out.log" -RedirectStandardError "logs\$log.err.log"
 }
 

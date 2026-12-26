@@ -41,6 +41,41 @@ class ThreePhaseLoadModel:
         self.reactive_kvarh = 310.0 if slave_id == 1 else 260.0
         self.current_smooth = base_current
         self.prev_relay_closed = True
+        self.real_rows = []   # danh sach (V, I, PF) that, nap bang load_real_rows()
+        self.real_idx = 0
+
+    def load_real_rows(self, path: str, start_date: str, days: int):
+        """Nap du lieu that UCI Household Power Consumption (1 dong/phut) -> phat lai 1 dong/giay.
+        - Dien ap: chuan hoa ve 220 V danh dinh (luoi Phap 240 V -> 220 V).
+        - Dong dien: quy doi ty le de dinh (cao nhat) = 0.9 * dong dinh muc Ie cua may.
+        - PF: tinh that tu P va Q do duoc: PF = P / sqrt(P^2 + Q^2)."""
+        from datetime import datetime, timedelta
+        d0 = datetime.strptime(start_date, "%Y-%m-%d")
+        wanted = set()
+        for k in range(days):   # file UCI ghi ngay khong co so 0 dau: 2/3/2009
+            d = d0 + timedelta(days=k)
+            wanted.add(f"{d.day}/{d.month}/{d.year}")
+        rows = []
+        with open(path, "r", encoding="utf-8") as f:
+            next(f)
+            for line in f:
+                p = line.split(";")
+                if p[0] not in wanted or "?" in line:
+                    continue
+                rows.append((float(p[4]), float(p[5]), float(p[2]), float(p[3])))
+        if not rows:
+            raise SystemExit(f"Khong co du lieu that cho ngay {start_date}")
+        vs = sorted(r[0] for r in rows)
+        is_ = sorted(r[1] for r in rows)
+        v_med = vs[len(vs) // 2]
+        i_p99 = is_[-1]
+        k_i = 0.9 * self.rated_current / i_p99
+        self.real_rows = [
+            (v * 220.0 / v_med, i * k_i, p / math.sqrt(p * p + q * q) if (p > 0 or q > 0) else 1.0)
+            for v, i, p, q in rows
+        ]
+        logging.info(f"[{self.device_id}] Nap {len(rows)} dong du lieu THAT ({start_date}, {days} ngay), "
+                     f"he so ti le dong = {k_i:.2f}")
 
     def step(self, relay_closed: bool, scenario: int):
         self.tick += 1
@@ -73,6 +108,15 @@ class ThreePhaseLoadModel:
             ib = max(0.5, self.current_smooth + random.uniform(-0.25, 0.25))
             ic = max(0.5, self.current_smooth + random.uniform(-0.25, 0.25))
             pf = min(0.98, max(0.90, self.base_pf + random.uniform(-0.015, 0.015)))
+
+            # --- Che do DU LIEU THAT (--real): thay nen binh thuong bang so do that moi giay ---
+            if self.real_rows:
+                v_r, i_r, pf_r = self.real_rows[self.real_idx % len(self.real_rows)]
+                self.real_idx += 1
+                va, vb, vc = v_r + random.uniform(-0.3, 0.3), v_r + random.uniform(-0.3, 0.3), v_r + random.uniform(-0.3, 0.3)
+                self.current_smooth = i_r
+                ia = ib = ic = max(0.3, i_r)
+                pf = pf_r
 
             # --- Xu ly cac kich ban su co / toi uu nang luong chuan cong nghiep ---
             if scenario == 1:
@@ -218,6 +262,19 @@ async def main():
     )
     hvac_context = ModbusServerContext(slaves={2: hvac_store}, single=False)
     hvac_model = ThreePhaseLoadModel("DEV_002", slave_id=2, rated_current=15.0, base_current=11.5, base_pf=0.92)
+
+    import argparse
+    from datetime import datetime, timedelta
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--real", action="store_true", help="Phat lai du lieu THAT thay cho nen mo phong")
+    ap.add_argument("--real-file", default="dataset/real/household_power_consumption.txt")
+    ap.add_argument("--real-start", default="2009-03-02", help="Ngay bat dau (YYYY-MM-DD)")
+    ap.add_argument("--real-days", type=int, default=3)
+    args = ap.parse_args()
+    if args.real:
+        cnc_model.load_real_rows(args.real_file, args.real_start, args.real_days)
+        d2 = (datetime.strptime(args.real_start, "%Y-%m-%d") + timedelta(days=7)).strftime("%Y-%m-%d")
+        hvac_model.load_real_rows(args.real_file, d2, args.real_days)
 
     asyncio.create_task(simulation_loop(cnc_context, cnc_model, "MODBUS-TCP"))
     asyncio.create_task(simulation_loop(hvac_context, hvac_model, "MODBUS-RTU"))
