@@ -166,3 +166,77 @@ docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python 
 - Mô hình học một trạng thái "bình thường" cố định. Máy đổi chế độ gia công hợp lệ có thể bị báo nhầm; cần huấn luyện lại định kỳ hoặc theo từng chế độ.
 - Benchmark chạy trên PC Windows (Docker Desktop, WSL 2), không phải thiết bị biên thật (Raspberry Pi, gateway công nghiệp). Số đo là tương đối; nên đo lại trên phần cứng đích.
 - Isolation Forest cho biết "có bất thường" nhưng **không chỉ ra nguyên nhân**; phần giải thích nguyên nhân do các luật IEC và chi tiết đặc trưng trong log.
+
+## 11. Huấn luyện bằng dữ liệu đo thật (UCI Household Power Consumption)
+
+Theo yêu cầu của thầy, AI được huấn luyện thêm bằng **số đo thật**: bộ dữ liệu công khai *Individual household electric power consumption* (Hebrail & Berard, EDF R&D, Pháp, 2006 đến 2010; tải từ UCI Machine Learning Repository). Script: `scripts/train_ai_real.py`. Kết quả chi tiết: `benchmark/KET_QUA_DU_LIEU_THAT.json`. Mô hình lưu **riêng** (`iso_forest_real.joblib`, `scaler_real.joblib`, `model_meta_real.json`), không thay mô hình đang chạy trong hệ thống.
+
+### 11.1. Dữ liệu và cách chia
+
+| | |
+|---|---|
+| Nguồn | Một hộ gia đình, 1 pha 230 V, đo mỗi **1 phút** |
+| Quy mô | 2 075 259 dòng; bỏ 25 979 dòng thiếu (`?`) còn 2 049 280 |
+| Huấn luyện | 2007 đến 2008: 1 048 421 mẫu |
+| Kiểm thử độc lập | 2009 đến 2010: 978 714 mẫu (mô hình chưa từng thấy) |
+| Giá trị tham chiếu | `I_ref` = 14.6 A, `P_ref` = 3.45 kW, lấy từ phân vị 95 % của **tập huấn luyện** (không rò rỉ dữ liệu) |
+
+Đặc trưng còn **8** (bỏ `vuf_pct` và `thd_v_pct` vì dữ liệu 1 pha, không đo lệch pha, không đo sóng hài): `v_pu`, `i_load_ratio`, `i_max_ratio`, `pf` (tính từ công suất tác dụng và phản kháng), `p_load_ratio`, `i_rolling_std`, `pf_rolling_mean`, `delta_i_ratio`. Các cửa sổ 5 mẫu chỉ tính trên đoạn dữ liệu liên tục (không có khoảng trống thời gian). Tham số: 150 cây, mỗi cây 4096 mẫu, ngưỡng 3 %.
+
+### 11.2. Cách đo độ chính xác (điểm cần nói rõ khi báo cáo)
+
+Dữ liệu gốc **không có nhãn sự cố**. Vì vậy có hai phép đo khác nhau:
+
+1. **Dữ liệu thật nguyên bản** (không chèn gì): đo tỉ lệ mô hình báo bất thường. Đây là mức báo động thực tế khi chạy trên số đo thật.
+2. **Chèn sự cố giả vào dữ liệu thật** của tập kiểm thử: 160 đoạn 15 phút (40 đoạn mỗi loại), rồi xem mô hình có bắt được không. Nền là số đo thật, **sự cố là do nhóm chèn thêm**, nên không được nói "AI đã phát hiện sự cố thật".
+
+### 11.3. Kết quả
+
+| Phép đo | Kết quả |
+|---|---|
+| Báo động trên dữ liệu thật 2009 đến 2010 | 2.09 % số mẫu; còn **0.97 %** sau quy tắc "3 mẫu liên tiếp" |
+| ROC-AUC (sự cố chèn so với dữ liệu thật) | **0.9506** |
+| Recall (tỉ lệ bắt được sự cố chèn) | 59.4 % |
+| Precision | 6.5 % (thấp vì sự cố chỉ chiếm 0.25 % số mẫu kiểm thử; không so được với bảng 6.1) |
+
+Recall theo loại sự cố chèn:
+
+| Sự cố | Recall |
+|---|---|
+| Quá tải (dòng 2 đến 2.5 lần định mức) | 100 % |
+| Hỏng tụ bù (PF thấp, phản kháng tăng) | 98.8 % |
+| Sụt áp 20 đến 28 % | 22.2 % |
+| Dòng giật kiểu mòn ổ trục | 16.7 % |
+
+Bảng chọn ngưỡng (ngưỡng lấy từ tập huấn luyện):
+
+| Báo động mong muốn | Recall sự cố chèn | Báo động trên dữ liệu thật |
+|---|---|---|
+| 1 % | 47.4 % | 0.40 % |
+| 2 % | 54.5 % | 0.95 % |
+| 3 % (đang dùng) | 57.0 % | 1.54 % |
+| 5 % | 63.2 % | 2.87 % |
+| 8 % | 76.3 % | 5.53 % |
+
+### 11.4. So sánh với mô hình mô phỏng và nhận xét trung thực
+
+| | Mô phỏng (mục 6) | Dữ liệu thật (mục 11) |
+|---|---|---|
+| ROC-AUC | 0.9983 | 0.9506 |
+| Recall sự cố tinh vi (mòn ổ trục) | 100 % | 16.7 % |
+| Kích thước file mô hình | 2.7 MB | 13.0 MB |
+| RAM tiến trình (đo cùng điều kiện) | 157 MB | 179 MB |
+| Độ trễ mỗi mẫu | 10.5 ms | 13.4 ms |
+
+- **Vì sao kém hơn mô phỏng:** số đo thật nhiễu hơn nhiều. Tải gia đình tự bật tắt liên tục (ấm đun, máy giặt, điều hòa) nên dòng điện vốn đã giật mạnh; "dòng giật do mòn ổ trục" gần như lẫn vào nhiễu tự nhiên. Dữ liệu mô phỏng quá sạch nên cho điểm cao hơn thực tế. Đây chính là lý do cần thử bằng dữ liệu thật.
+- **Sụt áp thấp (22 %)** không phải vấn đề ở hệ thống thật: sụt áp được bắt bởi **luật cứng IEC** (lớp 1), AI không chịu trách nhiệm loại này. Isolation Forest yếu với trường hợp chỉ lệch ở một đại lượng trong nhiều đại lượng.
+- **Phân biệt phạm vi:** mô hình thật được huấn luyện cho tải **gia đình 1 pha, 1 mẫu/phút**; không dùng được trực tiếp cho máy CNC 3 pha 1 mẫu/giây của hệ thống (khác thang đo, thiếu lệch pha và sóng hài). Vì vậy mô hình thật dùng để **chứng minh phương pháp trên số đo thật**, còn hệ thống Edge đang chạy vẫn dùng mô hình mô phỏng cho máy CNC. Để dùng được ở nhà máy cần thu số đo thật của chính máy đó (ví dụ ESP32 + PZEM, hoặc đồng hồ Modbus) rồi huấn luyện lại bằng đúng quy trình này.
+- Sự cố được chèn bằng công thức do nhóm tự đặt, nên recall chỉ có ý nghĩa tương đối.
+
+Chạy lại:
+
+```powershell
+docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python scripts/train_ai_real.py
+```
+
+(Cần tải bộ dữ liệu về `dataset/real/household_power_consumption.txt`; thư mục này không đưa lên git vì nặng 127 MB.)

@@ -1,0 +1,70 @@
+{
+  "algorithm": "IsolationForest (Liu, Ting & Zhou, IEEE ICDM 2008)",
+  "data_source": "UCI Individual household electric power consumption (EDF R&D, 2006-2010), do that, 1 phut/mau",
+  "sklearn_version": "1.10.0",
+  "features": [
+    "v_pu",
+    "i_load_ratio",
+    "i_max_ratio",
+    "pf",
+    "p_load_ratio",
+    "i_rolling_std",
+    "pf_rolling_mean",
+    "delta_i_ratio"
+  ],
+  "i_ref_A": 14.6,
+  "p_ref_kW": 3.454,
+  "v_nominal": 230.0,
+  "window": 5,
+  "train_period": "2007-01-01..2008-12-31",
+  "test_period": "2009-01-01..2010-11-26",
+  "train_samples": 1048421,
+  "test_samples_real": 978586,
+  "real_alarm_rate_pct": 2.0911805400853885,
+  "real_alarm_rate_3consec_pct": 0.9679271929089523,
+  "injected_eval": {
+    "roc_auc": 0.9505750489127798,
+    "recall": 0.5941666666666666,
+    "precision": 0.06534390322137194,
+    "f1": 0.11773933864508938,
+    "fpr": 0.02090829135684017,
+    "recall_per_type": {
+      "qua_tai": 1.0,
+      "sut_ap": 0.22166666666666668,
+      "pf_thap": 0.9883333333333333,
+      "dong_giat_mon_bi": 0.16666666666666666
+    },
+    "n_injected": 2400,
+    "n_clean": 975546,
+    "threshold_sweep": [
+      {
+        "train_alarm_pct": 1.0,
+        "recall": 0.47375,
+        "fpr": 0.003965984177065971
+      },
+      {
+        "train_alarm_pct": 2.0,
+        "recall": 0.5454166666666667,
+        "fpr": 0.00947571923825222
+      },
+      {
+        "train_alarm_pct": 3.0,
+        "recall": 0.57,
+        "fpr": 0.015374979754926984
+      },
+      {
+        "train_alarm_pct": 5.0,
+        "recall": 0.6325,
+        "fpr": 0.028664973256002278
+      },
+      {
+        "train_alarm_pct": 8.0,
+        "recall": 0.7633333333333333,
+        "fpr": 0.05534541682298938
+      }
+    ]
+  },
+  "max_samples": 4096,
+  "contamination": 0.03,
+  "latency_ms_per_sample": 22.67791711999962
+}
