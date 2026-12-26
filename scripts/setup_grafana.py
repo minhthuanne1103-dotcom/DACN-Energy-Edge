@@ -700,6 +700,124 @@ def build_dashboard_payload() -> dict:
     }
 
 
+PG_DS = {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"}
+
+
+def _stat_real(pid, title, name, x, unit, decimals, thresholds=None):
+    return {
+        "id": pid, "title": title, "type": "stat",
+        "gridPos": {"h": 4, "w": 6, "x": x, "y": 3}, "datasource": PG_DS,
+        "targets": [{"refId": "A", "format": "table",
+                     "rawSql": f"SELECT value FROM real_data_eval WHERE name = '{name}';"}],
+        "options": {"colorMode": "value", "graphMode": "none", "textMode": "value",
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": ""}},
+        "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals,
+                                     "thresholds": {"mode": "absolute", "steps": thresholds or [{"color": "blue", "value": None}]},
+                                     "noValue": "Chua nap - chay scripts/nap_du_lieu_that.ps1"}, "overrides": []},
+    }
+
+
+def _ts_real(pid, title, y, w, x, h, series, unit):
+    """series: list of (alias, sql_where_extra, field, style) ; style: 'line' | 'red' | 'orange'"""
+    targets, overrides = [], []
+    for k, (alias, where, field, style) in enumerate(series):
+        targets.append({"refId": chr(65 + k), "format": "time_series",
+                        "rawSql": f'SELECT ts AS time, {field} AS "{alias}" FROM real_data_scores '
+                                  f'WHERE $__timeFilter(ts){where} ORDER BY ts;'})
+        if style != "line":
+            color = "red" if style == "red" else "orange"
+            overrides.append({"matcher": {"id": "byName", "options": alias}, "properties": [
+                {"id": "custom.drawStyle", "value": "points"}, {"id": "custom.pointSize", "value": 6 if style == "red" else 5},
+                {"id": "custom.lineWidth", "value": 0}, {"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]})
+    return {
+        "id": pid, "title": title, "type": "timeseries",
+        "gridPos": {"h": h, "w": w, "x": x, "y": y}, "datasource": PG_DS, "targets": targets,
+        "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+        "fieldConfig": {"defaults": {"unit": unit, "custom": {"lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
+                        "overrides": overrides},
+    }
+
+
+def build_real_dashboard_payload() -> dict:
+    cmp_sql = (
+        'SELECT * FROM (VALUES '
+        "('ROC-AUC','0.9983','0.9506'),"
+        "('Recall qua tai','100%','100%'),"
+        "('Recall hong tu bu (PF thap)','100%','98.8%'),"
+        "('Recall sut ap','100%','22.2%'),"
+        "('Recall mon o bi (dong giat)','100%','16.7%'),"
+        "('Nguon du lieu','Mo phong (code sinh)','Do that, EDF Phap 2006-2010'),"
+        "('Kich thuoc mo hinh','2.7 MB','13.0 MB')"
+        ') AS t("Chi so","Mo phong (mo hinh dang chay)","Du lieu THAT (UCI)");'
+    )
+    panels = [
+        {
+            "id": 1, "title": "Doc truoc khi xem", "type": "text",
+            "gridPos": {"h": 3, "w": 24, "x": 0, "y": 0},
+            "options": {"mode": "markdown", "content": (
+                "**AI huan luyen bang so do THAT** (UCI Household Power Consumption, ho gia dinh Phap, 2,05 trieu mau, 1 phut/mau). "
+                "Huan luyen 2007-2008, kiem thu doc lap 2009-2010. Bieu do ben duoi la **7 ngay so do that** (02-08/03/2009). "
+                "**Cham do/cam = su co do nhom CHEN THEM** vao so do that de do do chinh xac (du lieu goc khong co nhan su co); "
+                "phan con lai la so do that nguyen ban. Mo hinh nay la cho tai gia dinh 1 pha, chua gan vao may CNC 3 pha."
+            )},
+        },
+        _stat_real(2, "ROC-AUC (su co chen vs du lieu that)", "ROC-AUC (su co chen vs du lieu that)", 0, "none", 3,
+                   [{"color": "red", "value": None}, {"color": "orange", "value": 0.8}, {"color": "green", "value": 0.9}]),
+        _stat_real(3, "Recall su co chen (%)", "Recall su co chen (%)", 6, "percent", 1,
+                   [{"color": "red", "value": None}, {"color": "orange", "value": 50}, {"color": "green", "value": 80}]),
+        _stat_real(4, "Bao dong tren so do that nguyen ban (sau quy tac 3 mau, %)", "Bao dong sau quy tac 3 mau lien tiep (%)", 12, "percent", 2,
+                   [{"color": "green", "value": None}, {"color": "orange", "value": 3}, {"color": "red", "value": 8}]),
+        _stat_real(5, "So mau huan luyen (do that)", "So mau huan luyen (that, 2007-2008)", 18, "none", 0),
+        _ts_real(6, "1. Cong suat do that (kW) - cham = AI bao dong, cam = su co chen them", 7, 12, 0, 9, [
+            ("Cong suat do that (kW)", "", "p_kw", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "p_kw", "red"),
+            ("Su co chen them", " AND injected_type <> ''", "p_kw", "orange"),
+        ], "kwatt"),
+        _ts_real(7, "2. Dien ap do that (V)", 7, 12, 12, 9, [
+            ("Dien ap do that (V)", "", "voltage", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "voltage", "red"),
+            ("Su co chen them", " AND injected_type <> ''", "voltage", "orange"),
+        ], "volt"),
+        _ts_real(8, "3. Diem AI (Isolation Forest): am = bat thuong, duoi 0 la bao dong", 16, 24, 0, 8, [
+            ("Diem AI", "", "ai_score", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "ai_score", "red"),
+        ], "none"),
+        {
+            "id": 9, "title": "4. Ty le bat duoc tung loai su co chen (%)", "type": "barchart",
+            "gridPos": {"h": 9, "w": 8, "x": 0, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table",
+                         "rawSql": "SELECT name AS \"Su co\", ROUND(value::numeric,1) AS \"Recall (%)\" FROM real_data_eval WHERE section='recall_su_co' ORDER BY value DESC;"}],
+            "options": {"xField": "Su co", "legend": {"displayMode": "hidden"}, "showValue": "always", "orientation": "horizontal"},
+            "fieldConfig": {"defaults": {"min": 0, "max": 100, "unit": "percent", "color": {"mode": "thresholds"},
+                                         "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "orange", "value": 50}, {"color": "green", "value": 90}]}},
+                            "overrides": []},
+        },
+        {
+            "id": 10, "title": "5. Chon nguong bao dong (cang nhay cang nhieu bao gia)", "type": "table",
+            "gridPos": {"h": 9, "w": 8, "x": 8, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table",
+                         "rawSql": "SELECT name AS \"Nguong\", ROUND(value::numeric,1) AS \"Recall su co chen (%)\", note AS \"Bao dong tren du lieu that\" FROM real_data_eval WHERE section='nguong' ORDER BY name;"}],
+            "fieldConfig": {"defaults": {}, "overrides": []},
+        },
+        {
+            "id": 11, "title": "6. So sanh mo hinh mo phong va mo hinh du lieu that", "type": "table",
+            "gridPos": {"h": 9, "w": 8, "x": 16, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table", "rawSql": cmp_sql}],
+            "fieldConfig": {"defaults": {}, "overrides": []},
+        },
+    ]
+    return {
+        "dashboard": {
+            "uid": "real-data-ai",
+            "title": "AI Local huan luyen bang DU LIEU DO THAT (UCI Household Power)",
+            "time": {"from": "2009-03-02T00:00:00.000Z", "to": "2009-03-09T00:00:00.000Z"},
+            "timezone": "utc",
+            "panels": panels,
+        },
+        "overwrite": True,
+    }
+
+
 def main():
     print("Dang doi Grafana khoi dong san sang tai http://localhost:3000 ...")
     if not wait_for_grafana():
@@ -750,6 +868,10 @@ def main():
     # 3. Provision Upgraded Visual Dashboard (6 Status Cards + 6 Threshold Charts + 2 Color Tables)
     r3 = api_call("/api/dashboards/db", "POST", build_dashboard_payload())
     print(f"[OK] Grafana Visual Dashboard (14 Panels): {r3.get('status', r3)}")
+
+    # 4. Dashboard rieng cho mo hinh AI huan luyen bang du lieu that (can nap truoc: scripts/nap_du_lieu_that.ps1)
+    r4 = api_call("/api/dashboards/db", "POST", build_real_dashboard_payload())
+    print(f"[OK] Dashboard AI du lieu THAT: {r4.get('status', r4)} -> http://localhost:3000/d/real-data-ai")
 
 
 if __name__ == "__main__":

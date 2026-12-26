@@ -240,3 +240,11 @@ docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python 
 ```
 
 (Cần tải bộ dữ liệu về `dataset/real/household_power_consumption.txt`; thư mục này không đưa lên git vì nặng 127 MB.)
+
+### 11.5. Xem trên Grafana
+
+Dashboard riêng: http://localhost:3000/d/real-data-ai (khoảng thời gian cố định 02 đến 09/03/2009, UTC). Gồm: 4 ô số liệu (ROC-AUC, recall, báo động trên số đo thật, số mẫu huấn luyện), biểu đồ công suất và điện áp **thật** trong 7 ngày (chấm đỏ là AI báo động, chấm cam là sự cố do nhóm chèn thêm), biểu đồ điểm AI, recall theo loại sự cố, bảng chọn ngưỡng, bảng so sánh mô hình mô phỏng với mô hình dữ liệu thật. Nạp dữ liệu lên Grafana (sau khi đã huấn luyện ở mục 11.3):
+
+```powershell
+powershell -File scripts\nap_du_lieu_that.ps1
+```

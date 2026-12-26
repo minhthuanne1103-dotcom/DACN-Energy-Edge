@@ -1,0 +1,17 @@
+section,name,value,note
+tong_quan,ROC-AUC (su co chen vs du lieu that),0.9505750489127798,
+tong_quan,Recall su co chen (%),59.416666666666664,
+tong_quan,Bao dong tren du lieu that nguyen ban (%),2.0911805400853885,
+tong_quan,Bao dong sau quy tac 3 mau lien tiep (%),0.9679271929089523,
+tong_quan,"So mau huan luyen (that, 2007-2008)",1048421.0,
+tong_quan,"So mau kiem thu doc lap (that, 2009-2010)",978586.0,
+tong_quan,Do tre moi mau (ms),22.67791711999962,
+recall_su_co,Qua tai (2-2.5 x I_ref),100.0,
+recall_su_co,Sut ap 20-28%,22.166666666666668,
+recall_su_co,Hong tu bu (PF thap),98.83333333333333,
+recall_su_co,Dong giat (mon o bi),16.666666666666664,
+nguong,1% bao dong tren tap huan luyen,47.375,bao dong gia tren du lieu that: 0.40%
+nguong,2% bao dong tren tap huan luyen,54.541666666666664,bao dong gia tren du lieu that: 0.95%
+nguong,3% bao dong tren tap huan luyen,56.99999999999999,bao dong gia tren du lieu that: 1.54%
+nguong,5% bao dong tren tap huan luyen,63.24999999999999,bao dong gia tren du lieu that: 2.87%
+nguong,8% bao dong tren tap huan luyen,76.33333333333333,bao dong gia tren du lieu that: 5.53%

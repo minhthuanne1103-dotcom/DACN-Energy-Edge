@@ -46,3 +46,7 @@ Làm trong môi trường giống container để tránh lệch phiên bản th�
 docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python scripts/train_ai_model.py
 docker compose up -d --build ai_engine
 ```
+
+## AI huấn luyện bằng dữ liệu đo thật
+
+Dashboard: http://localhost:3000/d/real-data-ai. Huấn luyện: `scripts/train_ai_real.py`. Nạp lên Grafana: `powershell -File scripts\nap_du_lieu_that.ps1`. Chi tiết: mục 11 của docs/AI_LOCAL.md.
