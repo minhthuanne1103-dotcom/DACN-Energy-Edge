@@ -40,6 +40,10 @@ if not exist "ai-service\models\model_meta.json" (
 echo [3/6] Dang khoi chay 6 Container Docker Edge...
 docker compose up -d --build
 if errorlevel 1 (
+    echo [CANH BAO] Build that bai ^(co the dang TAT MANG^). Thu khoi dong bang image da co san, khong build lai...
+    docker compose up -d
+)
+if errorlevel 1 (
     echo [LOI] Khong the khoi chay Docker Compose!
     pause
     exit /b 1

@@ -1,0 +1,48 @@
+# Hạ tầng Giám sát & Tối ưu Năng lượng Công nghiệp tích hợp AI Local Anomaly Detection trên Docker Edge
+
+Đồ án chuyên ngành Mạng máy tính. Toàn bộ hạ tầng chạy bằng Docker Compose; thiết bị hiện trường (đồng hồ điện Modbus, relay) được mô phỏng.
+
+Tài liệu chi tiết về AI: [docs/AI_LOCAL.md](docs/AI_LOCAL.md) (AI Local là gì, đặc trưng, huấn luyện, kết quả đo, hạn chế).
+
+## Yêu cầu
+
+Docker Desktop (đang ở trạng thái *Engine running*), Python 3.11 trở lên, Git.
+
+## Chạy nhanh
+
+```powershell
+copy .env.example .env
+.\run_all.bat
+```
+
+`run_all.bat` tự tạo chứng chỉ TLS, file mật khẩu MQTT, huấn luyện model nếu thiếu, dựng 6 container, cài Grafana và mở các cửa sổ mô phỏng. Grafana: http://localhost:3000/d/industrial-energy-ai (xem không cần đăng nhập; muốn sửa thì vào `/login`, tài khoản `admin` / `admin`).
+
+## Chạy thủ công (từng bước)
+
+```powershell
+docker compose up -d --build
+python scripts/setup_grafana.py
+python scripts/modbus_sim_server.py      # cửa sổ riêng
+python scripts/iot_relay_actuator.py     # cửa sổ riêng
+python scripts/fault_injector.py         # cửa sổ riêng, menu tiêm lỗi demo
+docker logs -f edge_ai_engine
+```
+
+Tắt: `docker compose stop` (hoặc `stop_all.bat`).
+
+## Thống kê RAM, CPU, tốc độ, độ chính xác của container AI (từng lần chạy)
+
+```powershell
+python scripts/benchmark_ai.py --label "Ghi chu cua lan nay"
+```
+
+Mỗi lần chạy thêm một dòng vào `benchmark/ai_benchmark_runs.csv` và bảng PostgreSQL `ai_benchmark_runs`, đồng thời vẽ lại `benchmark/BAO_CAO_BENCHMARK.md` (có so sánh với lần trước) và 2 ô cuối của dashboard. Cần hệ thống Docker đang chạy.
+
+## Huấn luyện lại model AI
+
+Làm trong môi trường giống container để tránh lệch phiên bản thư viện:
+
+```powershell
+docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python scripts/train_ai_model.py
+docker compose up -d --build ai_engine
+```

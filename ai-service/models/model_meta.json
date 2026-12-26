@@ -1,6 +1,6 @@
 {
   "algorithm": "IsolationForest (Liu, Ting & Zhou, IEEE ICDM 2008)",
-  "sklearn_version": "1.9.1",
+  "sklearn_version": "1.10.0",
   "features": [
     "v_pu",
     "vuf_pct",
@@ -17,5 +17,5 @@
   "test_samples_unseen": 2400,
   "roc_auc_test": 0.9983,
   "bearing_wear_recall": 1.0,
-  "inference_latency_ms": 0.015
+  "inference_latency_ms": 0.0151
 }

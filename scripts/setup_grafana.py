@@ -644,6 +644,48 @@ def build_dashboard_payload() -> dict:
                 ],
             },
         },
+        # =====================================================================
+        # HANG 7 (y=43): THONG KE BENCHMARK AI LOCAL (RAM / CPU / TOC DO / DO CHINH XAC) TUNG LAN CHAY
+        # Du lieu do bang: python scripts/benchmark_ai.py --label "ghi chu"
+        # =====================================================================
+        {
+            "id": 9,
+            "title": "9. RAM container AI qua tung lan benchmark (MB)",
+            "type": "barchart",
+            "gridPos": {"h": 8, "w": 10, "x": 0, "y": 43},
+            "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
+            "targets": [{
+                "refId": "A",
+                "rawSql": (
+                    'SELECT run_id::text AS "Lan chay", ram_idle_avg_mb AS "RAM nen (TB)", '
+                    'ram_burst_max_mb AS "RAM tai nang (toi da)" '
+                    'FROM (SELECT * FROM ai_benchmark_runs ORDER BY run_id DESC LIMIT 12) t ORDER BY run_id;'
+                ),
+                "format": "table",
+            }],
+            "options": {"xField": "Lan chay", "legend": {"displayMode": "list", "placement": "bottom"}, "showValue": "auto"},
+            "fieldConfig": {"defaults": {"unit": "none", "decimals": 1, "noValue": "Chua co du lieu - chay scripts/benchmark_ai.py"}, "overrides": []},
+        },
+        {
+            "id": 10,
+            "title": "10. Lich su benchmark AI Local: RAM, CPU, toc do xu ly, do chinh xac (PostgreSQL)",
+            "type": "table",
+            "gridPos": {"h": 8, "w": 14, "x": 10, "y": 43},
+            "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
+            "targets": [{
+                "refId": "A",
+                "rawSql": (
+                    'SELECT run_id AS "Lan", run_at AS "Thoi gian", label AS "Ghi chu", '
+                    'ROUND(ram_idle_avg_mb::numeric,1) AS "RAM nen(MB)", ROUND(ram_burst_max_mb::numeric,1) AS "RAM max(MB)", '
+                    'ROUND(cpu_burst_avg_pct::numeric,1) AS "CPU%", ROUND(latency_mean_ms::numeric,3) AS "ms/mau", '
+                    'ROUND(throughput_per_s::numeric,0) AS "Mau/giay", ROUND(roc_auc::numeric,4) AS "ROC-AUC", '
+                    'ROUND(recall_pct::numeric,1) AS "Recall%", ROUND(fpr_pct::numeric,2) AS "Bao gia%" '
+                    'FROM ai_benchmark_runs ORDER BY run_id DESC LIMIT 10;'
+                ),
+                "format": "table",
+            }],
+            "fieldConfig": {"defaults": {"noValue": "Chua co du lieu - chay scripts/benchmark_ai.py"}, "overrides": []},
+        },
     ]
 
     return {

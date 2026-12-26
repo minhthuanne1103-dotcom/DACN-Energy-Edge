@@ -9,3 +9,4 @@ mosquitto/data/*
 mosquitto/log/*
 edge-gateway/data/*
 *.db
+logs/

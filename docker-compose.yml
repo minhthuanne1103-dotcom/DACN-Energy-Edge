@@ -134,7 +134,8 @@ services:
     image: grafana/grafana:latest
     container_name: edge_grafana
     ports:
-      - "3000:3000"
+      # Chi mo cho chinh may nay vi Grafana cho xem khong can dang nhap
+      - "127.0.0.1:3000:3000"
     depends_on:
       influxdb:
         condition: service_healthy
@@ -143,6 +144,9 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-admin}
+      # Xem dashboard khong can dang nhap (quyen Viewer). Muon sua dashboard: vao /login, dang nhap admin.
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
     volumes:
       - grafana_data:/var/lib/grafana
     networks:
