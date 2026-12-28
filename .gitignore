@@ -8,4 +8,5 @@ mosquitto/config/passwd
 mosquitto/data/*
 mosquitto/log/*
 edge-gateway/data/*
+reports/
 *.db

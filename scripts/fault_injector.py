@@ -6,8 +6,10 @@ Operator Control & Standards-Backed Thesis Demo Console
 
 import os
 import ssl
+import sys
 import json
 import time
+import subprocess
 from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
@@ -95,10 +97,13 @@ def main():
         print(" 10. MANUAL RESET & Dong dien lai DEV_001 (May Phay CNC 01)")
         print(" 11. MANUAL RESET / Dong lai tai phu tro DEV_002 (HVAC) & DEV_003 (ESP32)")
         print(" 12. Xoa kich ban su co (dua tat ca ve van hanh binh thuong)")
+        print("---------------------------------------------------------------------------")
+        print(" [NHOM 5: XUAT BAO CAO TU DONG]")
+        print(" 13. XUAT BAO CAO RAM DOCKER EDGE & DIEN NANG (Excel .xlsx + Word .docx -> ./reports/)")
         print("  0. Thoat")
         print("===========================================================================")
 
-        choice = input("Chon kich ban (0-12): ").strip()
+        choice = input("Chon kich ban (0-13): ").strip()
 
         if choice == "1":
             set_scenario("DEV_001", 1, 2)
@@ -129,6 +134,8 @@ def main():
         elif choice == "12":
             set_scenario("DEV_001", 0, 0)
             set_scenario("DEV_002", 0, 0)
+        elif choice == "13":
+            subprocess.run([sys.executable, "scripts/export_report.py", "--tag", "demo"], check=False)
         elif choice == "0":
             break
         else:

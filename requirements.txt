@@ -7,3 +7,5 @@ pandas
 scikit-learn
 cryptography
 joblib
+python-docx
+openpyxl
