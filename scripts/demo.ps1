@@ -140,6 +140,7 @@ if (-not $Once) {
     Wait-Healthy
     if (-not (Test-Port 5020)) { Start-HostScript "modbus_sim_server.py" "sim"; Start-Sleep -Seconds 3 }
     if (-not (Test-Script "iot_relay_actuator.py")) { Start-HostScript "iot_relay_actuator.py" "relay" }
+    if (-not (Test-Script "resource_monitor.py")) { Start-HostScript "resource_monitor.py" "ram" }
     Invoke-Grafana-Setup
     Start-Sleep -Seconds 10
 }

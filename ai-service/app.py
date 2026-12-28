@@ -32,6 +32,9 @@ from influxdb_client.client.write_api import SYNCHRONOUS
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 
+from ai_device import DEFAULT_MIN_CURRENT, DEVICE_RATING, FEATURE_COLS, WINDOW, compute_features, load_device_models
+from ai_explain import explain_anomaly, format_reasons
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - [HYBRID AI EDGE] - %(message)s")
 
 # --- Environment Config ---
@@ -61,11 +64,6 @@ PF_MIN_LIMIT = float(os.getenv("PF_MIN_LIMIT", "0.90"))
 PF_TARGET = float(os.getenv("PF_TARGET", "0.95"))
 LEAKAGE_TRIP_IND = float(os.getenv("LEAKAGE_TRIP_MA_INDUSTRIAL", "300.0"))
 LEAKAGE_TRIP_PER = float(os.getenv("LEAKAGE_TRIP_MA_PERSONNEL", "30.0"))
-
-FEATURE_COLS = [
-    "v_pu", "vuf_pct", "i_load_ratio", "i_max_ratio", "pf",
-    "thd_v_pct", "p_load_ratio", "i_rolling_std", "pf_rolling_mean", "delta_i_ratio",
-]
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -101,6 +99,8 @@ def load_or_train_ai_model():
 
 
 model, scaler = load_or_train_ai_model()
+# Model hoc tu so do cua chinh tung may (scripts/train_ai_device.py). May nao khong co thi dung model chung.
+device_models = load_device_models()
 
 
 # --- Per-Device Profiles & State Isolation ---
@@ -117,8 +117,9 @@ class DeviceProfile:
 @dataclass
 class DeviceRuntimeState:
     prev_i_ratio: float = 0.0
-    i_window: deque = field(default_factory=lambda: deque(maxlen=5))
-    pf_window: deque = field(default_factory=lambda: deque(maxlen=5))
+    i_window: deque = field(default_factory=lambda: deque(maxlen=WINDOW))
+    pf_window: deque = field(default_factory=lambda: deque(maxlen=WINDOW))
+    run_samples: int = 0           # so mau lien tiep may dang chay
     thermal_pct: float = 0.0       # IEC 60947-4-1 I^2*t Thermal Capacity (0..100%)
     sag_active: bool = False       # IEC 61000-4-30 Hysteresis state
     swell_active: bool = False
@@ -135,9 +136,9 @@ class DeviceRuntimeState:
 
 
 DEFAULT_PROFILES = {
-    "DEV_001": DeviceProfile("DEV_001", "Tu dien May Phay CNC 01", "CRITICAL", 18.0, "3P4W", LEAKAGE_TRIP_IND),
-    "DEV_002": DeviceProfile("DEV_002", "Tu dien HVAC & Quat hut Xuong 01", "SHEDDABLE", 15.0, "3P4W", LEAKAGE_TRIP_IND),
-    "DEV_003": DeviceProfile("DEV_003", "Tai Demo IoT (PZEM-004T / ESP32)", "SHEDDABLE", 10.0, "1P2W", LEAKAGE_TRIP_PER),
+    "DEV_001": DeviceProfile("DEV_001", "Tu dien May Phay CNC 01", "CRITICAL", *DEVICE_RATING["DEV_001"], LEAKAGE_TRIP_IND),
+    "DEV_002": DeviceProfile("DEV_002", "Tu dien HVAC & Quat hut Xuong 01", "SHEDDABLE", *DEVICE_RATING["DEV_002"], LEAKAGE_TRIP_IND),
+    "DEV_003": DeviceProfile("DEV_003", "Tai Demo IoT (PZEM-004T / ESP32)", "SHEDDABLE", *DEVICE_RATING["DEV_003"], LEAKAGE_TRIP_PER),
 }
 device_states: dict[str, DeviceRuntimeState] = {}
 
@@ -262,6 +263,18 @@ def calc_capacitor_kvar(p_kw: float, pf_current: float, pf_target: float = PF_TA
     return round(max(0.0, p_kw * (tan1 - tan2)), 2)
 
 
+def process_rss_mb() -> float:
+    """RAM thuc (VmRSS) cua chinh tien trinh AI Engine, doc tu /proc cua container Linux."""
+    try:
+        with open("/proc/self/status", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) / 1024.0
+    except OSError:
+        pass
+    return 0.0
+
+
 def should_log_event(st: DeviceRuntimeState, key: str, cooldown_sec: float = 5.0) -> bool:
     now = time.time()
     if now - st.last_log_ts.get(key, 0.0) >= cooldown_sec:
@@ -378,18 +391,11 @@ def process_telemetry(client, data: dict):
     st.last_power_kw = p_kw
 
     # --- Normalized 10-feature vector for Layer 2 AI ---
-    rated_p = (3.0 if profile.phase_mode == "3P4W" else 1.0) * 220.0 * profile.rated_current
-    v_pu = v_avg / 220.0
-    i_load_ratio = i_avg / profile.rated_current
-    i_max_ratio = i_max / profile.rated_current
-    p_load_ratio = p_w / rated_p if rated_p > 0 else 0.0
-    delta_i_ratio = abs(i_load_ratio - st.prev_i_ratio)
-    st.prev_i_ratio = i_load_ratio
-
-    st.i_window.append(i_load_ratio)
-    st.pf_window.append(pf)
-    i_rolling_std = float(np.std(st.i_window)) if len(st.i_window) >= 2 else 0.0
-    pf_rolling_mean = float(np.mean(st.pf_window))
+    features = compute_features(st, v_avg, vuf_pct, i_avg, i_max, pf, thd_v, p_w, profile.rated_current, profile.phase_mode)
+    v_pu = features["v_pu"]
+    i_load_ratio = features["i_load_ratio"]
+    i_max_ratio = features["i_max_ratio"]
+    i_rolling_std = features["i_rolling_std"]
 
     # =========================================================================
     # LAYER 1: DETERMINISTIC IEC / IEEE / TT-BCT SAFETY PROTECTION ENGINE
@@ -506,12 +512,21 @@ def process_telemetry(client, data: dict):
     # =========================================================================
     ai_anomaly = 0
     ai_score = 0.15
+    ai_infer_ms = None   # None = mau nay AI khong chay (may da ngat / dang khoi dong)
     # Chi chay AI khi may dang van hanh (khong bi ngat dien) va khong phai luc khoi dong Inrush
-    if i_avg > 0.5 and not st.latched_trip and action_taken != "INRUSH_ABSORBED":
-        feat = np.array([[v_pu, vuf_pct, i_load_ratio, i_max_ratio, pf, thd_v, p_load_ratio, i_rolling_std, pf_rolling_mean, delta_i_ratio]])
-        feat_scaled = scaler.transform(feat)
-        pred = int(model.predict(feat_scaled)[0])
-        ai_score = float(model.decision_function(feat_scaled)[0])
+    own = device_models.get(device_id)
+    ai_model, ai_scaler = (own["model"], own["scaler"]) if own else (model, scaler)
+    running = i_avg > (own["meta"]["min_current_a"] if own else DEFAULT_MIN_CURRENT)
+    st.run_samples = st.run_samples + 1 if running else 0
+    # Model rieng khong hoc luc vua bat may, nen cho cua so truot day roi moi cham diem
+    settled = own is None or st.run_samples > WINDOW
+    if running and settled and not st.latched_trip and action_taken != "INRUSH_ABSORBED":
+        feat = np.array([[features[c] for c in FEATURE_COLS]])
+        t_infer = time.perf_counter()
+        feat_scaled = ai_scaler.transform(feat)
+        pred = int(ai_model.predict(feat_scaled)[0])
+        ai_score = float(ai_model.decision_function(feat_scaled)[0])
+        ai_infer_ms = (time.perf_counter() - t_infer) * 1000.0
         if pred == -1:
             st.ai_consec_sec += 1
             if st.ai_consec_sec >= 3:
@@ -519,8 +534,9 @@ def process_telemetry(client, data: dict):
                 if not iec_fault:
                     action_taken = "AI_EARLY_WARNING"
                     if should_log_event(st, "AI_WARN", 5.0):
+                        reasons = format_reasons(explain_anomaly(ai_model, feat_scaled, FEATURE_COLS))
                         detail = (
-                            f"AI phat hien bat thuong da bien som (Score={ai_score:.3f}, "
+                            f"AI phat hien bat thuong. Ly do chinh: {reasons}. (Score={ai_score:.3f}, "
                             f"I_std={i_rolling_std:.3f}, PF={pf:.2f}, THD={thd_v:.1f}%) -> Canh bao bao tri du doan"
                         )
                         log_incident_pg(device_id, "AI_ISOLATION_FOREST", "Liu et al. ICDM 2008", "WARNING", v_avg, i_avg, p_w, pf, vuf_pct, st.thermal_pct, leak_ma, round(ai_score, 4), action_taken, detail)
@@ -633,7 +649,11 @@ def process_telemetry(client, data: dict):
         .field("evn_tier_code", evn_tier_code)
         .field("pf_penalty_risk", pf_penalty_risk)
         .field("recommended_kvar", recommended_kvar)
+        .field("simulated", 1 if data.get("simulated") else 0)   # de khong lan so do mo phong voi so do that
+        .field("ai_rss_mb", round(process_rss_mb(), 1))
     )
+    if ai_infer_ms is not None:
+        point = point.field("ai_infer_ms", round(ai_infer_ms, 3))
     write_api.write(bucket=INFLUX_BUCKET, org=INFLUX_ORG, record=point)
 
     if not iec_fault and ai_anomaly == 0:

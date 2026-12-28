@@ -11,3 +11,5 @@ edge-gateway/data/*
 *.db
 logs/
 dataset/real/
+ai-service/models/devices/*.cu
+ai-service/models/devices/*.tmp

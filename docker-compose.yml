@@ -27,7 +27,7 @@ services:
       - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET:-energy_bucket}
       - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${EDGE_INFLUX_TOKEN:-my-super-secret-edge-token-2026}
     volumes:
-      - influxdb_data:/var/lib/influxdb2
+      - influxdb_data_v2:/var/lib/influxdb2
     healthcheck:
       test: ["CMD", "influx", "ping"]
       interval: 10s
@@ -125,6 +125,7 @@ services:
     volumes:
       - ./certs:/app/certs:ro
       - ./dataset:/app/dataset:ro
+      - ./ai-service/models/devices:/app/models/devices:ro   # model rieng tung may (train_ai_device.py)
     networks:
       - edge_ot_net
     mem_limit: 512m
@@ -151,7 +152,7 @@ services:
       - grafana_data:/var/lib/grafana
     networks:
       - edge_ot_net
-    mem_limit: 384m
+    mem_limit: 640m   # do thuc te: Grafana dung 320-490 MB; muc cu 384 MB bi cham 83%
     restart: always
 
 networks:
@@ -159,7 +160,8 @@ networks:
     driver: bridge
 
 volumes:
-  influxdb_data:
+  # Doi ten so voi influxdb_data: o cu giu token cu nen InfluxDB tra loi 401 (Grafana "No data")
+  influxdb_data_v2:
   postgres_data:
   grafana_data:
   gateway_buffer:

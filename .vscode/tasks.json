@@ -1,0 +1,74 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Khoi dong toan bo he thong (run_all.bat)",
+      "type": "shell",
+      "command": ".\\run_all.bat",
+      "presentation": { "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "2. Bang dieu khien demo (go phim 0-12)",
+      "type": "shell",
+      "command": "${workspaceFolder}\\venv\\Scripts\\python.exe scripts\\fault_injector.py",
+      "presentation": { "panel": "dedicated", "reveal": "always", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "3. Demo tu phuc hoi + hien su co truc tiep (demo.ps1)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts\\demo.ps1",
+      "presentation": { "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "4. Demo voi du lieu that UCI (demo.ps1 -Real)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts\\demo.ps1 -Real",
+      "presentation": { "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Tiem loi nhanh (nhap so 1-10)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File scripts\\tiem.ps1 ${input:kichban}",
+      "presentation": { "panel": "shared", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Benchmark AI Local",
+      "type": "shell",
+      "command": "${workspaceFolder}\\venv\\Scripts\\python.exe scripts\\benchmark_ai.py --label \"Lan do moi\" --burst-seconds 30",
+      "presentation": { "panel": "shared", "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dung he thong (stop_all.bat)",
+      "type": "shell",
+      "command": ".\\stop_all.bat",
+      "presentation": { "panel": "shared", "reveal": "always" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "kichban",
+      "type": "pickString",
+      "description": "Chon kich ban tiem loi",
+      "options": [
+        { "label": "1 - Khoi dong inrush (khong cat nham)", "value": "1" },
+        { "label": "2 - Qua tai nhiet (TRIP + LATCH)", "value": "2" },
+        { "label": "3 - Sut ap sau (TRIP + LATCH)", "value": "3" },
+        { "label": "4 - Lech ap 3 pha > 5% (TRIP + LATCH)", "value": "4" },
+        { "label": "5 - Dong ro dat 380 mA (TRIP tuc thoi)", "value": "5" },
+        { "label": "6 - Ket o bi (AI canh bao som)", "value": "6" },
+        { "label": "7 - Hong tu bu cos phi 0.68", "value": "7" },
+        { "label": "8 - Chay khong tai (Idle Waste)", "value": "8" },
+        { "label": "9 - Vuot dinh 19.5 kW (cat HVAC)", "value": "9" },
+        { "label": "10 - MANUAL RESET + xoa su co", "value": "10" }
+      ],
+      "default": "2"
+    }
+  ]
+}

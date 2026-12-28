@@ -57,6 +57,7 @@ start "1. MODBUS 3-PHASE SIMULATOR" cmd /k ""%~dp0venv\Scripts\python.exe" scrip
 timeout /t 2 /nobreak >nul
 start "2. IOT RELAY ACTUATOR" cmd /k ""%~dp0venv\Scripts\python.exe" scripts\iot_relay_actuator.py"
 start "3. BANG DIEU KHIEN DEMO" cmd /k ""%~dp0venv\Scripts\python.exe" scripts\fault_injector.py"
+start "5. THONG KE RAM" /min cmd /k ""%~dp0venv\Scripts\python.exe" scripts\resource_monitor.py"
 
 findstr /I /C:"REAL_METER_ENABLED=true" .env >nul 2>&1
 if not errorlevel 1 (
@@ -66,6 +67,7 @@ if not errorlevel 1 (
 
 echo [6/6] Dang mo giao dien Grafana Dashboard tren trinh duyet...
 start "" "http://localhost:3000/d/industrial-energy-ai"
+start "" "http://localhost:3000/d/ha-tang-edge"
 
 echo.
 echo [HOAN TAT] He thong Docker Edge da chay! Dang hien thi log Hybrid AI Edge:

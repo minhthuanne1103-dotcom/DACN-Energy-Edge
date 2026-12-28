@@ -26,7 +26,7 @@ def load_env(path=".env"):
 
 load_env()
 
-GRAFANA_URL = "http://localhost:3000"
+GRAFANA_URL = os.getenv("GRAFANA_URL", "http://localhost:3000")
 GF_USER = os.getenv("GRAFANA_USER", "admin")
 GF_PASS = os.getenv("GRAFANA_PASS", "admin")
 AUTH = base64.b64encode(f"{GF_USER}:{GF_PASS}".encode("utf-8")).decode("utf-8")
@@ -825,6 +825,53 @@ def build_real_dashboard_payload() -> dict:
     }
 
 
+def _infra_panel(pid, title, x, y, w, h, flux, unit, kind="timeseries", name="${__field.labels.container}", thresholds=None):
+    defaults = {"unit": unit, "min": 0, "displayName": name}
+    if kind == "timeseries":
+        defaults["custom"] = {"lineWidth": 2, "fillOpacity": 5, "showPoints": "never"}
+        options = {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["min", "mean", "max", "lastNotNull"]},
+                   "tooltip": {"mode": "multi", "sort": "desc"}}
+        if thresholds:
+            defaults["custom"]["thresholdsStyle"] = {"mode": "line"}
+    elif kind == "bargauge":
+        options = {"orientation": "horizontal", "displayMode": "basic", "reduceOptions": {"calcs": ["lastNotNull"]}}
+        defaults["max"] = 100
+    else:
+        options = {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}}
+    defaults["thresholds"] = {"mode": "absolute", "steps": thresholds or [{"color": "blue", "value": None}]}
+    return {"id": pid, "title": title, "type": kind, "gridPos": {"h": h, "w": w, "x": x, "y": y},
+            "datasource": {"type": "influxdb", "uid": "edge_influxdb_uid"},
+            "targets": [{"refId": "A", "query": flux}], "options": options,
+            "fieldConfig": {"defaults": defaults, "overrides": []}}
+
+
+def build_infra_dashboard_payload() -> dict:
+    """Dashboard suc khoe ha tang: RAM/CPU tung container (scripts/resource_monitor.py) va chi phi chay AI Local."""
+    def q(measurement, field, extra="", tail='  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)'):
+        return (f'from(bucket: "{INFLUX_BUCKET}")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n'
+                f'  |> filter(fn: (r) => r["_measurement"] == "{measurement}" and r["_field"] == "{field}"{extra})\n{tail}')
+
+    warn = [{"color": "green", "value": None}, {"color": "orange", "value": 60}, {"color": "red", "value": 80}]
+    total = q("container_stats", "ram_mb", tail='  |> aggregateWindow(every: 10s, fn: mean, createEmpty: false)\n'
+                                                '  |> group(columns: ["_time"])\n  |> sum()\n  |> group()\n  |> sort(columns: ["_time"])')
+    dev1 = ' and r["device_id"] == "DEV_001"'
+    panels = [
+        _infra_panel(1, "Tong RAM ca ha tang", 0, 0, 6, 8, total, "mbytes", "stat", "Tong RAM"),
+        _infra_panel(2, "RAM dang dung so voi gioi han tung container (do = tu 80%)", 6, 0, 18, 8,
+                     q("container_stats", "ram_pct"), "percent", "bargauge", thresholds=warn),
+        _infra_panel(3, "Thong ke RAM tung container: nho nhat / trung binh / lon nhat", 0, 8, 12, 11,
+                     q("container_stats", "ram_mb"), "mbytes"),
+        _infra_panel(4, "CPU tung container (100% = 1 nhan)", 12, 8, 12, 11, q("container_stats", "cpu_pct"), "percent"),
+        _infra_panel(5, "AI Local: thoi gian suy luan 1 mau (ms)", 0, 19, 12, 9,
+                     q("power_metrics", "ai_infer_ms"), "ms", name="${__field.labels.device_id}"),
+        _infra_panel(6, "AI Local: RAM cua rieng tien trinh AI Engine", 12, 19, 12, 9,
+                     q("power_metrics", "ai_rss_mb", dev1), "mbytes", name="AI Engine (RSS)"),
+    ]
+    return {"dashboard": {"uid": "ha-tang-edge", "title": "Ha tang Edge: thong ke RAM, CPU va chi phi AI Local",
+                          "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "panels": panels},
+            "overwrite": True}
+
+
 def main():
     print("Dang doi Grafana khoi dong san sang tai http://localhost:3000 ...")
     if not wait_for_grafana():
@@ -879,6 +926,10 @@ def main():
     # 4. Dashboard rieng cho mo hinh AI huan luyen bang du lieu that (can nap truoc: scripts/nap_du_lieu_that.ps1)
     r4 = api_call("/api/dashboards/db", "POST", build_real_dashboard_payload())
     print(f"[OK] Dashboard AI du lieu THAT: {r4.get('status', r4)} -> http://localhost:3000/d/real-data-ai")
+
+    # 5. Dashboard suc khoe ha tang (RAM/CPU 6 container + chi phi AI Local)
+    r5 = api_call("/api/dashboards/db", "POST", build_infra_dashboard_payload())
+    print(f"[OK] Dashboard ha tang (RAM/CPU): {r5.get('status', r5)} -> http://localhost:3000/d/ha-tang-edge")
 
 
 if __name__ == "__main__":

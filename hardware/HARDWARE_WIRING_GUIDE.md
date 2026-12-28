@@ -31,6 +31,36 @@ Hệ thống của bạn được thiết kế theo kiến trúc **tách lớp D
 
 ---
 
+### Cho AI học lại từ số đo thật (làm sau khi `DEV_003` đã lên Grafana)
+
+Model chung học theo máy CNC mô phỏng nên sẽ báo nhầm với tải khác. Phải cho AI học số đo của chính tải này.
+
+1. Để tải chạy **bình thường**, không tạo lỗi, máy tính không ngủ. Tối thiểu 1 giờ, nên từ 1 ngày trở lên và đủ các chế độ (ví dụ quạt số 1, 2, 3).
+2. Xem thử kết quả, chưa lưu gì:
+   ```powershell
+   .\venv\Scripts\python.exe scripts\train_ai_device.py --hours 24 --chi-thu
+   ```
+3. Học và lưu model:
+   ```powershell
+   .\venv\Scripts\python.exe scripts\train_ai_device.py --hours 24
+   ```
+   Muốn chọn đúng khoảng giờ máy chạy tốt: `--tu "2027-01-05 08:00" --den "2027-01-07 17:00"`.
+4. Cho AI dùng model mới:
+   ```powershell
+   docker compose restart ai_engine
+   docker compose logs ai_engine | Select-String "RIENG"
+   ```
+
+Cần biết:
+- Script tự bỏ mẫu lúc tắt máy, lúc vừa bật, lúc vượt ngưỡng. Nó **không** biết bạn đã tiêm lỗi cos φ hay chạy không tải, nên đừng tiêm lỗi lúc thu.
+- Nếu báo nhầm trên 2 % thì script không lưu model. Hãy thu thêm số đo.
+- Số đo của `esp32_sim.py` được đánh dấu mô phỏng và bị bỏ qua. Muốn tập trước khi có mạch thì thêm `--mo-phong`; kết quả khi đó **không** được gọi là số đo thật.
+- PZEM-004T không đo sóng hài và dòng rò, nên AI không học được hai đại lượng này.
+- Isolation Forest bắt kém lỗi chỉ sụt áp; lỗi đó do luật IEC ở lớp 1 lo.
+- Quay về model chung: xóa `ai-service/models/devices/DEV_003.joblib` rồi restart `ai_engine`.
+
+---
+
 ## 2. Cấu hình Phương án 2B: Đọc đồng hồ Modbus RTU thật (PZEM-004T / SDM630 qua USB-to-RS485)
 
 Nếu bạn cắm trực tiếp đồng hồ **PZEM-004T** hoặc **Eastron SDM630 (3 pha)** vào máy tính Windows qua mạch chuyển **USB-to-RS485** (ví dụ cổng `COM3`):

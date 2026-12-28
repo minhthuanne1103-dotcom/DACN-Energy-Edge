@@ -149,7 +149,7 @@ Chạy bằng `scripts/fault_injector.py` trên hệ thống thật (Docker + gi
 
 ## 8. Chạy khi không có mạng Internet
 
-Rà soát mã nguồn: không có URL Internet nào trong lúc chạy; các container nói chuyện qua mạng nội bộ Docker (đã kiểm tra Mosquitto, InfluxDB, PostgreSQL đều thông từ container AI); MQTT TLS dùng chứng chỉ tự ký nội bộ. Điều kiện: image Docker đã được tải/build sẵn lúc có mạng. `run_all.bat` có đoạn tự chạy lại không build nếu build lỗi vì mất mạng. Cần thử thật bằng cách ngắt Wi-Fi trước buổi demo.
+Rà soát mã nguồn: không có URL Internet nào trong lúc chạy; các container nói chuyện qua mạng nội bộ Docker (đã kiểm tra Mosquitto, InfluxDB, PostgreSQL đều thông từ container AI); MQTT TLS dùng chứng chỉ tự ký nội bộ. Điều kiện: image Docker đã được tải/build sẵn lúc có mạng. `run_all.bat` có đoạn tự chạy lại không build nếu build lỗi vì mất mạng. Đã thử phần AI trong container bị cắt mạng (`--network none`, `scripts/thu_offline.py`): vẫn chấm điểm đúng. Chưa thử ngắt Wi-Fi cho toàn hệ thống.
 
 ## 9. Lỗi đã gặp và đã sửa: model không nạp được
 
@@ -165,7 +165,7 @@ docker run --rm -v "${PWD}:/work" -w /work dacn-energy-edge-v4-ai_engine python 
 - Báo động giả 3.48 % tính theo mẫu; cần tinh chỉnh `contamination` và quy tắc 3 mẫu theo thực tế nhà máy.
 - Mô hình học một trạng thái "bình thường" cố định. Máy đổi chế độ gia công hợp lệ có thể bị báo nhầm; cần huấn luyện lại định kỳ hoặc theo từng chế độ.
 - Benchmark chạy trên PC Windows (Docker Desktop, WSL 2), không phải thiết bị biên thật (Raspberry Pi, gateway công nghiệp). Số đo là tương đối; nên đo lại trên phần cứng đích.
-- Isolation Forest cho biết "có bất thường" nhưng **không chỉ ra nguyên nhân**; phần giải thích nguyên nhân do các luật IEC và chi tiết đặc trưng trong log.
+- Isolation Forest cho biết "có bất thường" và `ai_explain.py` nêu **đại lượng nào lệch nhiều nhất**, nhưng chưa chẩn đoán được bộ phận nào hỏng. Khi nhiều đại lượng cùng lệch (như quá tải), thứ tự lý do chỉ mang tính tham khảo.
 
 ## 11. Huấn luyện bằng dữ liệu đo thật (UCI Household Power Consumption)
 
