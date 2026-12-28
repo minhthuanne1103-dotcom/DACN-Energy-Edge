@@ -1,7 +1,8 @@
 paho-mqtt==1.6.1
-influxdb-client
-pg8000
-pandas
-scikit-learn
-joblib
-numpy
+influxdb-client==1.50.0
+pg8000==1.31.6
+pandas==3.1.2
+scikit-learn==1.10.0
+joblib==1.6.0
+numpy==2.5.5
+scipy==1.18.1

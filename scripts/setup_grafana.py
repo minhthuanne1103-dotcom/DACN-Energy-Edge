@@ -26,7 +26,7 @@ def load_env(path=".env"):
 
 load_env()
 
-GRAFANA_URL = "http://localhost:3000"
+GRAFANA_URL = os.getenv("GRAFANA_URL", "http://localhost:3000")
 GF_USER = os.getenv("GRAFANA_USER", "admin")
 GF_PASS = os.getenv("GRAFANA_PASS", "admin")
 AUTH = base64.b64encode(f"{GF_USER}:{GF_PASS}".encode("utf-8")).decode("utf-8")
@@ -34,7 +34,8 @@ HEADERS = {"Content-Type": "application/json", "Authorization": f"Basic {AUTH}"}
 
 INFLUX_ORG = os.getenv("INFLUX_ORG", "industrial_org")
 INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "energy_bucket")
-INFLUX_TOKEN = os.getenv("INFLUX_TOKEN", "my-super-secret-edge-token-2026")
+# EDGE_INFLUX_TOKEN (tu .env) uu tien hon INFLUX_TOKEN de bien moi truong cu trong terminal khong ghi de
+INFLUX_TOKEN = os.getenv("EDGE_INFLUX_TOKEN") or os.getenv("INFLUX_TOKEN", "my-super-secret-edge-token-2026")
 PG_DB = os.getenv("PG_DB", "energy_management")
 PG_USER = os.getenv("PG_USER", "edge_admin")
 PG_PASS = os.getenv("PG_PASS", "edge_password123")
@@ -562,17 +563,18 @@ def build_dashboard_payload() -> dict:
             "id": 7,
             "title": "7. Nhat ky Bao ve IEC, Canh bao som AI & Khuyen nghi Toi uu Nang luong (PostgreSQL)",
             "type": "table",
-            "gridPos": {"h": 9, "w": 24, "x": 0, "y": 27},
+            # Dua len ngay duoi hang o trang thai de thay su co ma khong can cuon trang
+            "gridPos": {"h": 9, "w": 14, "x": 0, "y": 4},
             "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
             "targets": [{
                 "refId": "A",
                 "rawSql": (
-                    'SELECT detected_at AS "Thoi gian", device_id AS "Thiet bi", '
-                    'detection_layer AS "Lop phat hien", standard_ref AS "Tieu chuan", '
-                    'severity AS "Muc do", ROUND(voltage::numeric,1) AS "V(V)", '
-                    'ROUND(current::numeric,1) AS "I(A)", ROUND(power_factor::numeric,2) AS "PF", '
-                    'ROUND(vuf_pct::numeric,1) AS "VUF%", ROUND(thermal_pct::numeric,0) AS "Nhiet%", '
-                    'ROUND(leakage_ma::numeric,0) AS "Ro(mA)", action_taken AS "Hanh dong", detail AS "Chi tiet" '
+                    'SELECT detected_at AS "Thoi gian", device_id AS "Thiet bi", severity AS "Muc do", '
+                    'action_taken AS "Hanh dong", detection_layer AS "Lop phat hien", '
+                    'ROUND(voltage::numeric,1) AS "V(V)", ROUND(current::numeric,1) AS "I(A)", '
+                    'ROUND(power_factor::numeric,2) AS "PF", ROUND(vuf_pct::numeric,1) AS "VUF%", '
+                    'ROUND(thermal_pct::numeric,0) AS "Nhiet%", ROUND(leakage_ma::numeric,0) AS "Ro(mA)", '
+                    'standard_ref AS "Tieu chuan", detail AS "Chi tiet" '
                     'FROM anomaly_logs ORDER BY detected_at DESC LIMIT 25;'
                 ),
                 "format": "table",
@@ -606,14 +608,14 @@ def build_dashboard_payload() -> dict:
             "id": 8,
             "title": "8. Lich su Dong/Ngat IoT Relay, Cat tai ISO 50001 & Manual Reset IEC 60204-1 (PostgreSQL)",
             "type": "table",
-            "gridPos": {"h": 7, "w": 24, "x": 0, "y": 36},
+            "gridPos": {"h": 9, "w": 10, "x": 14, "y": 4},
             "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
             "targets": [{
                 "refId": "A",
                 "rawSql": (
                     'SELECT event_at AS "Thoi gian", device_id AS "Thiet bi", '
-                    'command AS "Lenh Relay", source AS "Nguon lenh", '
-                    'standard_ref AS "Tieu chuan", latched_state AS "Khoa LATCH", reason AS "Ly do" '
+                    'command AS "Lenh Relay", latched_state AS "Khoa LATCH", source AS "Nguon lenh", '
+                    'reason AS "Ly do", standard_ref AS "Tieu chuan" '
                     'FROM relay_events ORDER BY event_at DESC LIMIT 20;'
                 ),
                 "format": "table",
@@ -644,7 +646,54 @@ def build_dashboard_payload() -> dict:
                 ],
             },
         },
+        # =====================================================================
+        # HANG 7 (y=43): THONG KE BENCHMARK AI LOCAL (RAM / CPU / TOC DO / DO CHINH XAC) TUNG LAN CHAY
+        # Du lieu do bang: python scripts/benchmark_ai.py --label "ghi chu"
+        # =====================================================================
+        {
+            "id": 9,
+            "title": "9. RAM container AI qua tung lan benchmark (MB)",
+            "type": "barchart",
+            "gridPos": {"h": 8, "w": 10, "x": 0, "y": 43},
+            "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
+            "targets": [{
+                "refId": "A",
+                "rawSql": (
+                    'SELECT run_id::text AS "Lan chay", ram_idle_avg_mb AS "RAM nen (TB)", '
+                    'ram_burst_max_mb AS "RAM tai nang (toi da)" '
+                    'FROM (SELECT * FROM ai_benchmark_runs ORDER BY run_id DESC LIMIT 12) t ORDER BY run_id;'
+                ),
+                "format": "table",
+            }],
+            "options": {"xField": "Lan chay", "legend": {"displayMode": "list", "placement": "bottom"}, "showValue": "auto"},
+            "fieldConfig": {"defaults": {"unit": "none", "decimals": 1, "noValue": "Chua co du lieu - chay scripts/benchmark_ai.py"}, "overrides": []},
+        },
+        {
+            "id": 10,
+            "title": "10. Lich su benchmark AI Local: RAM, CPU, toc do xu ly, do chinh xac (PostgreSQL)",
+            "type": "table",
+            "gridPos": {"h": 8, "w": 14, "x": 10, "y": 43},
+            "datasource": {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"},
+            "targets": [{
+                "refId": "A",
+                "rawSql": (
+                    'SELECT run_id AS "Lan", run_at AS "Thoi gian", label AS "Ghi chu", '
+                    'ROUND(ram_idle_avg_mb::numeric,1) AS "RAM nen(MB)", ROUND(ram_burst_max_mb::numeric,1) AS "RAM max(MB)", '
+                    'ROUND(cpu_burst_avg_pct::numeric,1) AS "CPU%", ROUND(latency_mean_ms::numeric,3) AS "ms/mau", '
+                    'ROUND(throughput_per_s::numeric,0) AS "Mau/giay", ROUND(roc_auc::numeric,4) AS "ROC-AUC", '
+                    'ROUND(recall_pct::numeric,1) AS "Recall%", ROUND(fpr_pct::numeric,2) AS "Bao gia%" '
+                    'FROM ai_benchmark_runs ORDER BY run_id DESC LIMIT 10;'
+                ),
+                "format": "table",
+            }],
+            "fieldConfig": {"defaults": {"noValue": "Chua co du lieu - chay scripts/benchmark_ai.py"}, "overrides": []},
+        },
     ]
+
+    # Hai bang nhat ky (id 7, 8) nam ngay duoi hang o trang thai -> day 6 bieu do (id 1..6) xuong 9 dong
+    for p in panels:
+        if p["id"] in (1, 2, 3, 4, 5, 6):
+            p["gridPos"]["y"] += 9
 
     return {
         "dashboard": {
@@ -656,6 +705,171 @@ def build_dashboard_payload() -> dict:
         },
         "overwrite": True,
     }
+
+
+PG_DS = {"type": "grafana-postgresql-datasource", "uid": "edge_postgres_uid"}
+
+
+def _stat_real(pid, title, name, x, unit, decimals, thresholds=None):
+    return {
+        "id": pid, "title": title, "type": "stat",
+        "gridPos": {"h": 4, "w": 6, "x": x, "y": 3}, "datasource": PG_DS,
+        "targets": [{"refId": "A", "format": "table",
+                     "rawSql": f"SELECT value FROM real_data_eval WHERE name = '{name}';"}],
+        "options": {"colorMode": "value", "graphMode": "none", "textMode": "value",
+                    "reduceOptions": {"calcs": ["lastNotNull"], "fields": ""}},
+        "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals,
+                                     "thresholds": {"mode": "absolute", "steps": thresholds or [{"color": "blue", "value": None}]},
+                                     "noValue": "Chua nap - chay scripts/nap_du_lieu_that.ps1"}, "overrides": []},
+    }
+
+
+def _ts_real(pid, title, y, w, x, h, series, unit):
+    """series: list of (alias, sql_where_extra, field, style) ; style: 'line' | 'red' | 'orange'"""
+    targets, overrides = [], []
+    for k, (alias, where, field, style) in enumerate(series):
+        targets.append({"refId": chr(65 + k), "format": "time_series",
+                        "rawSql": f'SELECT ts AS time, {field} AS "{alias}" FROM real_data_scores '
+                                  f'WHERE $__timeFilter(ts){where} ORDER BY ts;'})
+        if style != "line":
+            color = "red" if style == "red" else "orange"
+            overrides.append({"matcher": {"id": "byName", "options": alias}, "properties": [
+                {"id": "custom.drawStyle", "value": "points"}, {"id": "custom.pointSize", "value": 6 if style == "red" else 5},
+                {"id": "custom.lineWidth", "value": 0}, {"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]})
+    return {
+        "id": pid, "title": title, "type": "timeseries",
+        "gridPos": {"h": h, "w": w, "x": x, "y": y}, "datasource": PG_DS, "targets": targets,
+        "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+        "fieldConfig": {"defaults": {"unit": unit, "custom": {"lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
+                        "overrides": overrides},
+    }
+
+
+def build_real_dashboard_payload() -> dict:
+    cmp_sql = (
+        'SELECT * FROM (VALUES '
+        "('ROC-AUC','0.9983','0.9506'),"
+        "('Recall qua tai','100%','100%'),"
+        "('Recall hong tu bu (PF thap)','100%','98.8%'),"
+        "('Recall sut ap','100%','22.2%'),"
+        "('Recall mon o bi (dong giat)','100%','16.7%'),"
+        "('Nguon du lieu','Mo phong (code sinh)','Do that, EDF Phap 2006-2010'),"
+        "('Kich thuoc mo hinh','2.7 MB','13.0 MB')"
+        ') AS t("Chi so","Mo phong (mo hinh dang chay)","Du lieu THAT (UCI)");'
+    )
+    panels = [
+        {
+            "id": 1, "title": "Doc truoc khi xem", "type": "text",
+            "gridPos": {"h": 3, "w": 24, "x": 0, "y": 0},
+            "options": {"mode": "markdown", "content": (
+                "**AI huan luyen bang so do THAT** (UCI Household Power Consumption, ho gia dinh Phap, 2,05 trieu mau, 1 phut/mau). "
+                "Huan luyen 2007-2008, kiem thu doc lap 2009-2010. Bieu do ben duoi la **7 ngay so do that** (02-08/03/2009). "
+                "**Cham do/cam = su co do nhom CHEN THEM** vao so do that de do do chinh xac (du lieu goc khong co nhan su co); "
+                "phan con lai la so do that nguyen ban. Mo hinh nay la cho tai gia dinh 1 pha, chua gan vao may CNC 3 pha."
+            )},
+        },
+        _stat_real(2, "ROC-AUC (su co chen vs du lieu that)", "ROC-AUC (su co chen vs du lieu that)", 0, "none", 3,
+                   [{"color": "red", "value": None}, {"color": "orange", "value": 0.8}, {"color": "green", "value": 0.9}]),
+        _stat_real(3, "Recall su co chen (%)", "Recall su co chen (%)", 6, "percent", 1,
+                   [{"color": "red", "value": None}, {"color": "orange", "value": 50}, {"color": "green", "value": 80}]),
+        _stat_real(4, "Bao dong tren so do that nguyen ban (sau quy tac 3 mau, %)", "Bao dong sau quy tac 3 mau lien tiep (%)", 12, "percent", 2,
+                   [{"color": "green", "value": None}, {"color": "orange", "value": 3}, {"color": "red", "value": 8}]),
+        _stat_real(5, "So mau huan luyen (do that)", "So mau huan luyen (that, 2007-2008)", 18, "none", 0),
+        _ts_real(6, "1. Cong suat do that (kW) - cham = AI bao dong, cam = su co chen them", 7, 12, 0, 9, [
+            ("Cong suat do that (kW)", "", "p_kw", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "p_kw", "red"),
+            ("Su co chen them", " AND injected_type <> ''", "p_kw", "orange"),
+        ], "kwatt"),
+        _ts_real(7, "2. Dien ap do that (V)", 7, 12, 12, 9, [
+            ("Dien ap do that (V)", "", "voltage", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "voltage", "red"),
+            ("Su co chen them", " AND injected_type <> ''", "voltage", "orange"),
+        ], "volt"),
+        _ts_real(8, "3. Diem AI (Isolation Forest): am = bat thuong, duoi 0 la bao dong", 16, 24, 0, 8, [
+            ("Diem AI", "", "ai_score", "line"),
+            ("AI bao dong", " AND ai_flag = 1", "ai_score", "red"),
+        ], "none"),
+        {
+            "id": 9, "title": "4. Ty le bat duoc tung loai su co chen (%)", "type": "barchart",
+            "gridPos": {"h": 9, "w": 8, "x": 0, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table",
+                         "rawSql": "SELECT name AS \"Su co\", ROUND(value::numeric,1) AS \"Recall (%)\" FROM real_data_eval WHERE section='recall_su_co' ORDER BY value DESC;"}],
+            "options": {"xField": "Su co", "legend": {"displayMode": "hidden"}, "showValue": "always", "orientation": "horizontal"},
+            "fieldConfig": {"defaults": {"min": 0, "max": 100, "unit": "percent", "color": {"mode": "thresholds"},
+                                         "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "orange", "value": 50}, {"color": "green", "value": 90}]}},
+                            "overrides": []},
+        },
+        {
+            "id": 10, "title": "5. Chon nguong bao dong (cang nhay cang nhieu bao gia)", "type": "table",
+            "gridPos": {"h": 9, "w": 8, "x": 8, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table",
+                         "rawSql": "SELECT name AS \"Nguong\", ROUND(value::numeric,1) AS \"Recall su co chen (%)\", note AS \"Bao dong tren du lieu that\" FROM real_data_eval WHERE section='nguong' ORDER BY name;"}],
+            "fieldConfig": {"defaults": {}, "overrides": []},
+        },
+        {
+            "id": 11, "title": "6. So sanh mo hinh mo phong va mo hinh du lieu that", "type": "table",
+            "gridPos": {"h": 9, "w": 8, "x": 16, "y": 24}, "datasource": PG_DS,
+            "targets": [{"refId": "A", "format": "table", "rawSql": cmp_sql}],
+            "fieldConfig": {"defaults": {}, "overrides": []},
+        },
+    ]
+    return {
+        "dashboard": {
+            "uid": "real-data-ai",
+            "title": "AI Local huan luyen bang DU LIEU DO THAT (UCI Household Power)",
+            "time": {"from": "2009-03-02T00:00:00.000Z", "to": "2009-03-09T00:00:00.000Z"},
+            "timezone": "utc",
+            "panels": panels,
+        },
+        "overwrite": True,
+    }
+
+
+def _infra_panel(pid, title, x, y, w, h, flux, unit, kind="timeseries", name="${__field.labels.container}", thresholds=None):
+    defaults = {"unit": unit, "min": 0, "displayName": name}
+    if kind == "timeseries":
+        defaults["custom"] = {"lineWidth": 2, "fillOpacity": 5, "showPoints": "never"}
+        options = {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["min", "mean", "max", "lastNotNull"]},
+                   "tooltip": {"mode": "multi", "sort": "desc"}}
+        if thresholds:
+            defaults["custom"]["thresholdsStyle"] = {"mode": "line"}
+    elif kind == "bargauge":
+        options = {"orientation": "horizontal", "displayMode": "basic", "reduceOptions": {"calcs": ["lastNotNull"]}}
+        defaults["max"] = 100
+    else:
+        options = {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}}
+    defaults["thresholds"] = {"mode": "absolute", "steps": thresholds or [{"color": "blue", "value": None}]}
+    return {"id": pid, "title": title, "type": kind, "gridPos": {"h": h, "w": w, "x": x, "y": y},
+            "datasource": {"type": "influxdb", "uid": "edge_influxdb_uid"},
+            "targets": [{"refId": "A", "query": flux}], "options": options,
+            "fieldConfig": {"defaults": defaults, "overrides": []}}
+
+
+def build_infra_dashboard_payload() -> dict:
+    """Dashboard suc khoe ha tang: RAM/CPU tung container (scripts/resource_monitor.py) va chi phi chay AI Local."""
+    def q(measurement, field, extra="", tail='  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)'):
+        return (f'from(bucket: "{INFLUX_BUCKET}")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n'
+                f'  |> filter(fn: (r) => r["_measurement"] == "{measurement}" and r["_field"] == "{field}"{extra})\n{tail}')
+
+    warn = [{"color": "green", "value": None}, {"color": "orange", "value": 60}, {"color": "red", "value": 80}]
+    total = q("container_stats", "ram_mb", tail='  |> aggregateWindow(every: 10s, fn: mean, createEmpty: false)\n'
+                                                '  |> group(columns: ["_time"])\n  |> sum()\n  |> group()\n  |> sort(columns: ["_time"])')
+    dev1 = ' and r["device_id"] == "DEV_001"'
+    panels = [
+        _infra_panel(1, "Tong RAM ca ha tang", 0, 0, 6, 8, total, "mbytes", "stat", "Tong RAM"),
+        _infra_panel(2, "RAM dang dung so voi gioi han tung container (do = tu 80%)", 6, 0, 18, 8,
+                     q("container_stats", "ram_pct"), "percent", "bargauge", thresholds=warn),
+        _infra_panel(3, "Thong ke RAM tung container: nho nhat / trung binh / lon nhat", 0, 8, 12, 11,
+                     q("container_stats", "ram_mb"), "mbytes"),
+        _infra_panel(4, "CPU tung container (100% = 1 nhan)", 12, 8, 12, 11, q("container_stats", "cpu_pct"), "percent"),
+        _infra_panel(5, "AI Local: thoi gian suy luan 1 mau (ms)", 0, 19, 12, 9,
+                     q("power_metrics", "ai_infer_ms"), "ms", name="${__field.labels.device_id}"),
+        _infra_panel(6, "AI Local: RAM cua rieng tien trinh AI Engine", 12, 19, 12, 9,
+                     q("power_metrics", "ai_rss_mb", dev1), "mbytes", name="AI Engine (RSS)"),
+    ]
+    return {"dashboard": {"uid": "ha-tang-edge", "title": "Ha tang Edge: thong ke RAM, CPU va chi phi AI Local",
+                          "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "panels": panels},
+            "overwrite": True}
 
 
 def main():
@@ -708,6 +922,14 @@ def main():
     # 3. Provision Upgraded Visual Dashboard (6 Status Cards + 6 Threshold Charts + 2 Color Tables)
     r3 = api_call("/api/dashboards/db", "POST", build_dashboard_payload())
     print(f"[OK] Grafana Visual Dashboard (14 Panels): {r3.get('status', r3)}")
+
+    # 4. Dashboard rieng cho mo hinh AI huan luyen bang du lieu that (can nap truoc: scripts/nap_du_lieu_that.ps1)
+    r4 = api_call("/api/dashboards/db", "POST", build_real_dashboard_payload())
+    print(f"[OK] Dashboard AI du lieu THAT: {r4.get('status', r4)} -> http://localhost:3000/d/real-data-ai")
+
+    # 5. Dashboard suc khoe ha tang (RAM/CPU 6 container + chi phi AI Local)
+    r5 = api_call("/api/dashboards/db", "POST", build_infra_dashboard_payload())
+    print(f"[OK] Dashboard ha tang (RAM/CPU): {r5.get('status', r5)} -> http://localhost:3000/d/ha-tang-edge")
 
 
 if __name__ == "__main__":

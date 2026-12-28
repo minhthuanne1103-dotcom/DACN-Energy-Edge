@@ -117,8 +117,9 @@ def main():
         elif choice == "8":
             set_scenario("DEV_001", 8, 15)
         elif choice == "9":
-            set_scenario("DEV_001", 9, 25)
-            set_scenario("DEV_002", 9, 25)
+            # Cua so Peak Demand la trung binh 60s (DEMAND_WINDOW_SEC) -> tai dinh phai keo dai >50s moi vuot 19.5kW
+            set_scenario("DEV_001", 9, 75)
+            set_scenario("DEV_002", 9, 75)
         elif choice == "10":
             set_scenario("DEV_001", 0, 0)
             send_operator_mqtt("DEV_001", "MANUAL_RESET", "Ky su da kiem tra hien truong va xac nhan an toan (IEC 60204-1)")
@@ -135,5 +136,18 @@ def main():
             print("Lua chon khong hop le!")
 
 
-if __name__ == "__main__":
+def run_once(choice: str):
+    """Chay dung 1 lua chon roi thoat (khong can go phim): python scripts/fault_injector.py --run 6
+    Dung cho scripts/tiem.ps1; tranh loi BOM khi truyen so qua duong ong (pipe) cua PowerShell."""
+    import builtins
+    answers = iter([choice, "0"])
+    builtins.input = lambda prompt="": next(answers)
     main()
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) >= 3 and sys.argv[1] == "--run":
+        run_once(sys.argv[2])
+    else:
+        main()

@@ -1,0 +1,7 @@
+container,so_mau,gioi_han_mb,ram_min_mb,ram_tb_mb,ram_max_mb,ram_max_pct,cpu_tb_pct,cpu_max_pct
+edge_grafana,11,640.0,492.6,493.8,498.0,77.8,3.03,21.5
+edge_ai_engine,11,512.0,132.4,132.9,133.4,26.1,1.48,1.73
+edge_influxdb,11,512.0,85.1,90.5,93.7,18.3,3.72,26.58
+edge_postgres,11,256.0,27.9,28.5,29.0,11.3,0.0,0.01
+edge_modbus_gateway,11,192.0,20.8,21.1,21.6,11.2,0.15,0.17
+edge_mosquitto,11,128.0,2.1,2.4,2.6,2.1,0.06,0.08
